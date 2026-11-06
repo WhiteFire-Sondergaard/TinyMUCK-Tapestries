@@ -2,6 +2,7 @@
     "makefile.makefilePath": "src/Makefile",
     "makefile.makeDirectory": "src",
     "C_Cpp.default.configurationProvider": "ms-vscode.makefile-tools",
+    "C_Cpp.default.cStandard": "c17",
     "makefile.configurations": [
         {
             "name": "Default Subdir Config",
