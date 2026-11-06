@@ -1,0 +1,15 @@
+{
+    "makefile.makefilePath": "src/Makefile",
+    "makefile.makeDirectory": "src",
+    "C_Cpp.default.configurationProvider": "ms-vscode.makefile-tools",
+    "makefile.configurations": [
+        {
+            "name": "Default Subdir Config",
+            "problemMatchers": [
+                "$gcc"
+            ]
+        }
+    ],
+    "C_Cpp.clang_format_fallbackStyle": "file",
+    // "editor.formatOnSave": true
+}
