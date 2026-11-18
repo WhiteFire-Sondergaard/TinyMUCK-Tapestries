@@ -2298,10 +2298,10 @@ do_sslstatus(dbref player)
     char issuer_buf[256] = "Unknown Issuer";
     X509_NAME *issuer_name = NULL;
 
-    if (!Wizard(player)) {
-	    notify(player, "Access Denied.");
-	    return;
-    }
+    // if (!Wizard(player)) {
+	//     notify(player, "Access Denied.");
+	//     return;
+    // }
 
     if (!ctx) {
         notify(player, "SSL Status: Disabled or uninitialized.");
