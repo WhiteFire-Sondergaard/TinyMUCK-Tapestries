@@ -315,12 +315,16 @@ parse_boolexp_F(void)
 		b->thing = match_result(&md);
 
 		if (b->thing == NOTHING) {
-		    sprintf(msg, "I don't see %s here.", buf);
+		    snprintf(msg, sizeof(msg), "I don't see %.*s here.",
+			     (int)(sizeof(msg) - sizeof("I don't see ") -
+				  sizeof(" here.") + 1), buf);
 		    notify(parse_player, msg);
 		    free_boolnode(b);
 		    return TRUE_BOOLEXP;
 		} else if (b->thing == AMBIGUOUS) {
-		    sprintf(msg, "I don't know which %s you mean!", buf);
+		    snprintf(msg, sizeof(msg), "I don't know which %.*s you mean!",
+			     (int)(sizeof(msg) - sizeof("I don't know which ") -
+				  sizeof(" you mean!") + 1), buf);
 		    notify(parse_player, msg);
 		    free_boolnode(b);
 		    return TRUE_BOOLEXP;

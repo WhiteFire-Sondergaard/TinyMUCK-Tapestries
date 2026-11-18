@@ -121,6 +121,7 @@ dbref db_write(FILE *f);
 dbref db_write_deltas(FILE *f);
 dbref parse_dbref(const char *s);
 dbref getref(FILE *f);
+void fgets_or_abort(char *buf, int size, FILE *f);
 int number(const char *s);
 void getproperties(FILE *f, dbref obj);
 void skipproperties(FILE *f, dbref obj);

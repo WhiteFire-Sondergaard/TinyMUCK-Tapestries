@@ -220,10 +220,16 @@ do_open(dbref player, const char *direction, const char *linkto)
     }
 
     if (*rname) {
-	sprintf(buf, "Registered as $%s", rname);
-	notify(player, buf);
-	sprintf(buf, "_reg/%s", rname);
-	set_property(player, buf, PROP_REFTYP, (int)exit);
+		if (strlen(rname) > sizeof(buf) - sizeof("_reg/")) {
+			notify(player, "Registration name too long; object not registered.");
+		} else {
+			snprintf(buf, sizeof(buf), "Registered as $%.*s",
+					 (int)(sizeof(buf) - sizeof("Registered as $")), rname);
+			notify(player, buf);
+			snprintf(buf, sizeof(buf), "_reg/%.*s",
+					 (int)(sizeof(buf) - sizeof("_reg/")), rname);
+			set_property(player, buf, PROP_REFTYP, (int)exit);
+		}
     }
 }
 
@@ -553,10 +559,16 @@ do_dig(dbref player, const char *name, const char *pname)
     }
 
     if (*rname) {
-	sprintf(buf, "_reg/%s", rname);
-	set_property(player, buf, PROP_REFTYP, (int)room);
-	sprintf(buf, "Room registered as $%s", rname);
-	notify(player, buf);
+	if (strlen(rname) > sizeof(buf) - sizeof("_reg/")) {
+	    notify(player, "Registration name too long; room not registered.");
+	} else {
+	    snprintf(buf, sizeof(buf), "_reg/%.*s",
+	             (int)(sizeof(buf) - sizeof("_reg/")), rname);
+	    set_property(player, buf, PROP_REFTYP, (int)room);
+	    snprintf(buf, sizeof(buf), "Room registered as $%.*s",
+	             (int)(sizeof(buf) - sizeof("Room registered as $")), rname);
+	    notify(player, buf);
+	}
     }
 }
 
@@ -776,10 +788,16 @@ do_create(dbref player, char *name, char *acost)
 	DBDIRTY(thing);
     }
     if (*rname) {
-	sprintf(buf, "Registered as $%s", rname);
-	notify(player, buf);
-	sprintf(buf, "_reg/%s", rname);
-	set_property(player, buf, PROP_REFTYP, (int)thing);
+		if (strlen(rname) > sizeof(buf) - sizeof("_reg/")) {
+			notify(player, "Registration name too long; object not registered.");
+		} else {
+			snprintf(buf, sizeof(buf), "Registered as $%.*s",
+					 (int)(sizeof(buf) - sizeof("Registered as $")), rname);
+			notify(player, buf);
+			snprintf(buf, sizeof(buf), "_reg/%.*s",
+					 (int)(sizeof(buf) - sizeof("_reg/")), rname);
+			set_property(player, buf, PROP_REFTYP, (int)thing);
+		}
     }
 }
 
@@ -949,10 +967,16 @@ do_action(dbref player, const char *action_name, const char *source_name)
     DBDIRTY(action);
 
     if (*rname) {
-	sprintf(buf, "Registered as $%s", rname);
-	notify(player, buf);
-	sprintf(buf, "_reg/%s", rname);
-	set_property(player, buf, PROP_REFTYP, (int)action);
+		if (strlen(rname) > sizeof(buf) - sizeof("_reg/")) {
+			notify(player, "Registration name too long; object not registered.");
+		} else {
+			snprintf(buf, sizeof(buf), "Registered as $%.*s",
+					 (int)(sizeof(buf) - sizeof("Registered as $")), rname);
+			notify(player, buf);
+			snprintf(buf, sizeof(buf), "_reg/%.*s",
+					 (int)(sizeof(buf) - sizeof("_reg/")), rname);
+			set_property(player, buf, PROP_REFTYP, (int)action);
+		}
     }
 }
 

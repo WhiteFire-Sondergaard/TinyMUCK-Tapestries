@@ -107,6 +107,7 @@
 /* commands which look at things */
 
 #include <ctype.h>
+#include <stdlib.h>
 #include "db.h"
 #include "tune.h"
 #include "mpi.h"
@@ -501,28 +502,51 @@ int
 listprops_wildcard(dbref player, dbref thing, const char *dir, const char *wild)
 {
     char propname[BUFFER_LEN];
-    char wld[BUFFER_LEN];
+	char *wld;
     char buf[BUFFER_LEN];
     char buf2[BUFFER_LEN];
-    char *ptr, *wldcrd = wld;
+	char *ptr, *wldcrd;
     PropPtr propadr, pptr;
-    int i, cnt = 0;
+	size_t wild_len, dir_len, prop_len;
+	int cnt = 0;
     int recurse = 0;
 
-    strcpy(wld, wild);
-    i = strlen(wld);
-    if (i && wld[i-1] == PROPDIR_DELIMITER)
-	strcat(wld, "*");
+	wild_len = strlen(wild);
+	wld = malloc(wild_len + 2);
+	if (!wld) {
+	abort();
+	}
+	memcpy(wld, wild, wild_len + 1);
+	if (wild_len && wld[wild_len - 1] == PROPDIR_DELIMITER) {
+	wld[wild_len++] = '*';
+	wld[wild_len] = '\0';
+	}
     for (wldcrd = wld; *wldcrd == PROPDIR_DELIMITER; wldcrd++);
     if (!strcmp(wldcrd, "**")) recurse = 1;
 
     for (ptr = wldcrd; *ptr && *ptr != PROPDIR_DELIMITER; ptr++);
     if (*ptr) *ptr++ = '\0';
 
+	dir_len = strlen(dir);
+	if (dir_len >= sizeof(propname)) {
+	free(wld);
+	notify(player, "Property path is too long.");
+	return 0;
+	}
+
     propadr = first_prop(thing, (char *)dir, &pptr, propname);
     while ((int)propadr > 0) {
 	if (equalstr(wldcrd, propname)) {
-	    sprintf(buf, "%s%c%s", dir, PROPDIR_DELIMITER, propname);
+	    dir_len = strlen(dir);
+	    prop_len = strlen(propname);
+	    if (dir_len > sizeof(buf) - 2 ||
+		    prop_len > sizeof(buf) - dir_len - 2) {
+		propadr = next_prop(pptr, propadr, propname);
+		continue;
+	    }
+	    memcpy(buf, dir, dir_len);
+	    buf[dir_len] = PROPDIR_DELIMITER;
+	    memcpy(buf + dir_len + 1, propname, prop_len + 1);
 	    if ((!Prop_Hidden(buf) && !(PropFlags(propadr) & PROP_SYSPERMS))
 		    || Wizard(OWNER(player))) {
 		if (!*ptr || recurse) {
@@ -536,6 +560,7 @@ listprops_wildcard(dbref player, dbref thing, const char *dir, const char *wild)
 	}
 	propadr = next_prop(pptr, propadr, propname);
     }
+	free(wld);
     return cnt;
 }
 

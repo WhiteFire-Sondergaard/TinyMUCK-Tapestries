@@ -14,10 +14,7 @@
             },
             "problemMatcher": {
                 "base": "$gcc",
-                "fileLocation": [
-                    "relative",
-                    "${workspaceFolder}/src"
-                ]
+                "fileLocation": ["autoDetect", "${workspaceFolder}/src"]
             },
             "presentation": {
                 "echo": true,

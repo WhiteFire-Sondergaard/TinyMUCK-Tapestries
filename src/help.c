@@ -54,6 +54,29 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <ctype.h>
+#include <string.h>
+#include <strings.h>
+
+#if !defined(HAVE_STRNCASECMP)
+static int muck_strncasecmp(const char *s1, const char *s2, size_t n)
+{
+    unsigned char c1, c2;
+
+    while (n > 0) {
+        c1 = (unsigned char)*s1++;
+        c2 = (unsigned char)*s2++;
+        if (tolower(c1) != tolower(c2)) {
+            return (tolower(c1) < tolower(c2)) ? -1 : 1;
+        }
+        if (c1 == '\0' || c2 == '\0') {
+            return 0;
+        }
+        n--;
+    }
+    return 0;
+}
+#define strncasecmp muck_strncasecmp
+#endif
 
 /*
  * Ok, directory stuff IS a bit ugly.
@@ -209,6 +232,22 @@ index_file(dbref player, const char *onwhat, const char *file)
 }
 
 
+static int
+build_help_path(char *buf, size_t bufsize, const char *dir, const char *name)
+{
+	size_t dir_len = strlen(dir);
+	size_t name_len = strlen(name);
+
+	if (dir_len >= bufsize || name_len >= bufsize - dir_len - 1) {
+		return 0;
+	}
+
+	memcpy(buf, dir, dir_len);
+	buf[dir_len] = '/';
+	memcpy(buf + dir_len + 1, name, name_len + 1);
+	return 1;
+}
+
 int 
 show_subfile(dbref player, const char *dir, const char *topic, const char *seg,
 	     int partial)
@@ -240,7 +279,11 @@ show_subfile(dbref player, const char *dir, const char *topic, const char *seg,
                 (!partial && !string_compare(dp->d_name, topic))
                 )
             {
-                sprintf(buf, "%s/%s", dir, dp->d_name);
+				if (!build_help_path(buf, sizeof(buf), dir, dp->d_name)) {
+					closedir(df);
+					notify(player, "Help file path is too long.");
+					return 1;
+				}
                 break;
             }
         }
@@ -249,7 +292,10 @@ show_subfile(dbref player, const char *dir, const char *topic, const char *seg,
     
     if (!*buf)
     {
-	return 0; /* no such file or directory */
+	if (!build_help_path(buf, sizeof(buf), dir, topic)) {
+		notify(player, "Help file path is too long.");
+		return 1;
+	}
     }
 #else /* !DIR_AVALIBLE */
     sprintf(buf, "%s/%s", dir, topic);

@@ -723,6 +723,14 @@ do_peek(FILE * f)
     return (peekch);
 }
 
+void fgets_or_abort(char *buf, int size, FILE *f)
+{
+	if (fgets(buf, size, f) == NULL) {
+		fprintf(stderr, "Fatal Error: Database is corrupt or truncated.\n");
+		abort(); 
+	}
+}
+
 dbref 
 getref(FILE * f)
 {
@@ -734,10 +742,11 @@ getref(FILE * f)
      * Muck by Kinomon.  Thanks Kino!
      */
     if ((peekch = do_peek(f)) == '#' || peekch == '*') {
-	return (0);
+		return (0);
     }
-    fgets(buf, sizeof(buf), f);
-    return (atol(buf));
+
+	fgets_or_abort(buf, sizeof(buf), f);
+	return (atol(buf));
 }
 
 
@@ -816,11 +825,11 @@ getproperties(FILE * f, dbref obj)
 #endif
 
     /* get rid of first line */
-    fgets(buf, sizeof(buf), f);
+	fgets_or_abort(buf, sizeof(buf), f);
 
     if (strcmp(buf, "Props*\n")) {
 	/* initialize first line stuff */
-	fgets(buf, sizeof(buf), f);
+	fgets_or_abort(buf, sizeof(buf), f);
 	while (1) {
 	    /* fgets reads in \n too! */
 	    if (!strcmp(buf, "***Property list end ***\n") ||
@@ -841,7 +850,7 @@ getproperties(FILE * f, dbref obj)
 		    add_prop_nofetch(obj, buf, p, 0);
 		}
 	    }
-	    fgets(buf, sizeof(buf), f);
+	    fgets_or_abort(buf, sizeof(buf), f);
 	}
     } else {
 	db_getprops(f, obj);
@@ -856,16 +865,16 @@ skipproperties(FILE * f, dbref obj)
     int islisten = 0;
 
     /* get rid of first line */
-    fgets(buf, sizeof(buf), f);
+    fgets_or_abort(buf, sizeof(buf), f);
 
-    fgets(buf, sizeof(buf), f);
+    fgets_or_abort(buf, sizeof(buf), f);
     while (strcmp(buf,"***Property list end ***\n") && strcmp(buf,"*End*\n")){
 	if (!islisten) {
 	    if (string_prefix(buf, "_listen")) islisten = 1;
 	    if (string_prefix(buf, "~listen")) islisten = 1;
 	    if (string_prefix(buf, "~olisten")) islisten = 1;
 	}
-	fgets(buf, sizeof(buf), f);
+	fgets_or_abort(buf, sizeof(buf), f);
     }
     if (islisten) {
 	FLAGS(obj) |= LISTENER;

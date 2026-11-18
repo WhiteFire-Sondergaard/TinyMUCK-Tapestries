@@ -11,6 +11,6 @@
             ]
         }
     ],
-    "C_Cpp.clang_format_fallbackStyle": "file",
+    "C_Cpp.clang_format_style": "file",
     // "editor.formatOnSave": true
 }
