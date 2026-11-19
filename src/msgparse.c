@@ -938,21 +938,21 @@ static int mesg_instr_cnt = 0;
 
 
 /******** HOOK ********/
-char   *
-mesg_parse(dbref player, dbref what, dbref perms, const char *inbuf, char *outbuf, int maxchars, int mesgtyp)
+char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char* outbuf, int maxchars, int mesgtyp)
 {
-    char    wbuf[BUFFER_LEN];
-    char    buf[BUFFER_LEN];
-    char    buf2[BUFFER_LEN];
-    char    dbuf[BUFFER_LEN];
-    char    ebuf[BUFFER_LEN];
-    char    cmdbuf[MAX_MFUN_NAME_LEN + 1];
-    const char *ptr;
-    char    *dptr;
-    int     p, q, s;
-    int     i;
-    char    argv[9][BUFFER_LEN];
-    int     argc;
+    char wbuf[BUFFER_LEN];
+    char buf[BUFFER_LEN];
+    char buf2[BUFFER_LEN];
+    char dbuf[BUFFER_LEN];
+    char dbuf_scratch[BUFFER_LEN];
+    char ebuf[BUFFER_LEN];
+    char cmdbuf[MAX_MFUN_NAME_LEN + 1];
+    const char* ptr;
+    char* dptr;
+    int p, q, s;
+    int i;
+    char argv[9][BUFFER_LEN];
+    int argc;
     int showtextflag = 0;
     int literalflag = 0;
 
@@ -964,11 +964,11 @@ mesg_parse(dbref player, dbref what, dbref perms, const char *inbuf, char *outbu
         return outbuf;
     }
     if (Typeof(player) == TYPE_GARBAGE) {
-	return NULL;
+        return NULL;
     }
     if (Typeof(what) == TYPE_GARBAGE) {
-	notify_nolisten(player, "MPI Error: Garbage trigger.", 1);
-	return NULL;
+        notify_nolisten(player, "MPI Error: Garbage trigger.", 1);
+        return NULL;
     }
     strcpy(wbuf, inbuf);
     for (p = q = 0; wbuf[p] && (p < maxchars - 1) && q < (maxchars - 1); p++) {
@@ -986,225 +986,235 @@ mesg_parse(dbref player, dbref what, dbref perms, const char *inbuf, char *outbu
             if (wbuf[p + 1] == MFUN_LEADCHAR) {
                 showtextflag = 1;
                 outbuf[q++] = wbuf[p++];
-		ptr = "";
+                ptr = "";
             } else {
                 ptr = wbuf + (++p);
                 s = 0;
-                while (wbuf[p] && wbuf[p] != MFUN_LEADCHAR &&
-                        !isspace(wbuf[p]) && wbuf[p] != MFUN_ARGSTART &&
-                        wbuf[p] != MFUN_ARGEND && s < MAX_MFUN_NAME_LEN) {
-                    p++; s++;
+                while (wbuf[p] && wbuf[p] != MFUN_LEADCHAR && !isspace(wbuf[p]) && wbuf[p] != MFUN_ARGSTART && wbuf[p] != MFUN_ARGEND && s < MAX_MFUN_NAME_LEN) {
+                    p++;
+                    s++;
                 }
-                if (s < MAX_MFUN_NAME_LEN &&
-                        (wbuf[p] == MFUN_ARGSTART || wbuf[p] == MFUN_ARGEND)) {
+                if (s < MAX_MFUN_NAME_LEN && (wbuf[p] == MFUN_ARGSTART || wbuf[p] == MFUN_ARGEND)) {
                     int varflag;
 
-                    strncpy(cmdbuf,ptr,s);
+                    strncpy(cmdbuf, ptr, s);
                     cmdbuf[s] = '\0';
 
-		    varflag = 0;
+                    varflag = 0;
                     if (*cmdbuf == '&') {
-			s = find_mfn("sublist");
-			varflag = 1;
+                        s = find_mfn("sublist");
+                        varflag = 1;
                     } else if (*cmdbuf) {
-			s = find_mfn(cmdbuf);
+                        s = find_mfn(cmdbuf);
                     } else {
                         s = 0;
                     }
                     if (s) {
-			s--;
-			if (++mesg_instr_cnt > tp_mpi_max_commands) {
-			    char *zptr = get_mvar("how");
-			    sprintf(dbuf, "%s %c%s%c: Instruction limit exceeded.",
-				    zptr, MFUN_LEADCHAR,
-				    (varflag? cmdbuf : mfun_list[s].name),
-				    MFUN_ARGEND);
-			    notify_nolisten(player, dbuf, 1);
-			    return NULL;
-			}
+                        s--;
+                        if (++mesg_instr_cnt > tp_mpi_max_commands) {
+                            char* zptr = get_mvar("how");
+                            sprintf(dbuf, "%s %c%s%c: Instruction limit exceeded.",
+                                zptr, MFUN_LEADCHAR,
+                                (varflag ? cmdbuf : mfun_list[s].name),
+                                MFUN_ARGEND);
+                            notify_nolisten(player, dbuf, 1);
+                            return NULL;
+                        }
                         if (wbuf[p] == MFUN_ARGEND) {
                             argc = 0;
                         } else {
-			    argc = mfun_list[s].maxargs;
-			    if (argc < 0) {
-				argc = mesg_args((wbuf+p+1),
-				        &argv[(varflag? 1 : 0)],
-					MFUN_LEADCHAR, MFUN_ARGSEP,
-					MFUN_ARGEND, MFUN_LITCHAR,
-					(-argc) + (varflag? 1 : 0));
-			    } else {
-				argc = mesg_args((wbuf+p+1),
-				        &argv[(varflag? 1 : 0)],
-					MFUN_LEADCHAR, MFUN_ARGSEP,
-					MFUN_ARGEND, MFUN_LITCHAR,
-					(varflag? 8 : 9));
-			    }
-			    if (argc == -1) {
-				char *zptr = get_mvar("how");
-				sprintf(ebuf, "%s %c%s%c: End brace not found.",
-					zptr, MFUN_LEADCHAR, cmdbuf,
-					MFUN_ARGEND);
-				notify_nolisten(player, ebuf, 1);
-				return NULL;
-			    }
+                            argc = mfun_list[s].maxargs;
+                            if (argc < 0) {
+                                argc = mesg_args((wbuf + p + 1),
+                                    &argv[(varflag ? 1 : 0)],
+                                    MFUN_LEADCHAR, MFUN_ARGSEP,
+                                    MFUN_ARGEND, MFUN_LITCHAR,
+                                    (-argc) + (varflag ? 1 : 0));
+                            } else {
+                                argc = mesg_args((wbuf + p + 1),
+                                    &argv[(varflag ? 1 : 0)],
+                                    MFUN_LEADCHAR, MFUN_ARGSEP,
+                                    MFUN_ARGEND, MFUN_LITCHAR,
+                                    (varflag ? 8 : 9));
+                            }
+                            if (argc == -1) {
+                                char* zptr = get_mvar("how");
+                                sprintf(ebuf, "%s %c%s%c: End brace not found.",
+                                    zptr, MFUN_LEADCHAR, cmdbuf,
+                                    MFUN_ARGEND);
+                                notify_nolisten(player, ebuf, 1);
+                                return NULL;
+                            }
                         }
                         if (varflag) {
-			    char *zptr;
+                            char* zptr;
 
-			    argc++;
-			    zptr = get_mvar(cmdbuf + 1);
-			    if (!zptr) {
-				zptr = get_mvar("how");
-				sprintf(ebuf, "%s %c%s%c: Unrecognized variable.",
-					zptr, MFUN_LEADCHAR, cmdbuf, MFUN_ARGEND);
-				notify_nolisten(player, ebuf, 1);
-				return NULL;
-			    }
-			    strcpy(argv[0], zptr);
+                            argc++;
+                            zptr = get_mvar(cmdbuf + 1);
+                            if (!zptr) {
+                                zptr = get_mvar("how");
+                                sprintf(ebuf, "%s %c%s%c: Unrecognized variable.",
+                                    zptr, MFUN_LEADCHAR, cmdbuf, MFUN_ARGEND);
+                                notify_nolisten(player, ebuf, 1);
+                                return NULL;
+                            }
+                            strcpy(argv[0], zptr);
                         }
                         if (mesgtyp & MPI_ISDEBUG) {
-                            char *zptr = get_mvar("how");
+                            char* zptr = get_mvar("how");
                             sprintf(dbuf, "%s %*s%c%s%c", zptr,
-                                    (mesg_rec_cnt*2-4), "", MFUN_LEADCHAR,
-                                    (varflag? cmdbuf : mfun_list[s].name),
-                                    MFUN_ARGSTART);
-                            for (i = (varflag? 1 : 0); i < argc; i++) {
+                                (mesg_rec_cnt * 2 - 4), "", MFUN_LEADCHAR,
+                                (varflag ? cmdbuf : mfun_list[s].name),
+                                MFUN_ARGSTART);
+                            for (i = (varflag ? 1 : 0); i < argc; i++) {
                                 if (i) {
-                                    sprintf(dbuf, "%.512s%c ", dbuf,
-                                            MFUN_ARGSEP);
+                                    // sprintf(dbuf, "%.512s%c ", dbuf,
+                                    //     MFUN_ARGSEP);
+                                    snprintf(dbuf_scratch, sizeof(dbuf_scratch), "%.512s%c ", dbuf, MFUN_ARGSEP);
+                                    strcpy(dbuf, dbuf_scratch);
                                 }
                                 cr2slash(ebuf, argv[i]);
-                                if (strlen(ebuf) > 512) {
-                                    sprintf(dbuf, "%.512s\"%.512s...\"",
-                                            dbuf, ebuf);
-                                } else {
-                                    sprintf(dbuf, "%.512s\"%s\"", dbuf, ebuf);
-                                }
+                                // if (strlen(ebuf) > 512) {
+                                //     sprintf(dbuf, "%.512s\"%.512s...\"",
+                                //         dbuf, ebuf);
+                                // } else {
+                                //     sprintf(dbuf, "%.512s\"%.512s\"", dbuf, ebuf);
+                                // }
+                                snprintf(dbuf_scratch, sizeof(dbuf_scratch), (strlen(dbuf) > 512 ? "%.512s\"%.512s...\"" : "%.512s\"%.512s\""), dbuf, ebuf);
+                                strcpy(dbuf, dbuf_scratch);
                             }
-                            sprintf(dbuf, "%.512s%c", dbuf, MFUN_ARGEND);
+                            // sprintf(dbuf, "%.512s%c", dbuf, MFUN_ARGEND);
+                            snprintf(dbuf_scratch, sizeof(dbuf_scratch), "%.512s%c", dbuf, MFUN_ARGEND);
+                            strcpy(dbuf, dbuf_scratch);
                             notify_nolisten(player, dbuf, 1);
                         }
                         if (mfun_list[s].stripp) {
-                            for (i = (varflag? 1 : 0); i < argc; i++) {
+                            for (i = (varflag ? 1 : 0); i < argc; i++) {
                                 strcpy(argv[i], stripspaces(buf, argv[i]));
                             }
                         }
                         if (mfun_list[s].parsep) {
-                            for (i = (varflag? 1 : 0); i < argc; i++) {
+                            for (i = (varflag ? 1 : 0); i < argc; i++) {
                                 ptr = MesgParse(argv[i], argv[i]);
                                 if (!ptr) {
-                                    char *zptr = get_mvar("how");
+                                    char* zptr = get_mvar("how");
                                     sprintf(dbuf, "%s %c%s%c (arg %d)", zptr,
-                                            MFUN_LEADCHAR,
-                                            (varflag?cmdbuf:mfun_list[s].name),
-                                            MFUN_ARGEND, i+1);
+                                        MFUN_LEADCHAR,
+                                        (varflag ? cmdbuf : mfun_list[s].name),
+                                        MFUN_ARGEND, i + 1);
                                     notify_nolisten(player, dbuf, 1);
                                     return NULL;
                                 }
                             }
                         }
                         if (mesgtyp & MPI_ISDEBUG) {
-                            char *zptr = get_mvar("how");
+                            char* zptr = get_mvar("how");
                             sprintf(dbuf, "%.512s %*s%c%.512s%c", zptr,
-                                    (mesg_rec_cnt*2-4), "", MFUN_LEADCHAR,
-                                    (varflag? cmdbuf : mfun_list[s].name),
-                                    MFUN_ARGSTART);
-                            for (i = (varflag? 1 : 0); i < argc; i++) {
+                                (mesg_rec_cnt * 2 - 4), "", MFUN_LEADCHAR,
+                                (varflag ? cmdbuf : mfun_list[s].name),
+                                MFUN_ARGSTART);
+                            for (i = (varflag ? 1 : 0); i < argc; i++) {
                                 if (i) {
-                                    sprintf(dbuf, "%.512s%c ", dbuf,
-                                            MFUN_ARGSEP);
+                                    // sprintf(dbuf, "%.512s%c ", dbuf, MFUN_ARGSEP);
+                                    snprintf(dbuf_scratch, sizeof(dbuf_scratch), "%.512s%c ", dbuf, MFUN_ARGSEP);
+                                    strcpy(dbuf, dbuf_scratch);
                                 }
                                 cr2slash(ebuf, argv[i]);
-                                if (strlen(ebuf) > 128) {
-                                    sprintf(dbuf, "%.512s\"%.128s...\"",
-                                            dbuf, ebuf);
-                                } else {
-                                    sprintf(dbuf, "%.512s\"%s\"", dbuf, ebuf);
-                                }
+                                // if (strlen(ebuf) > 128) {
+                                //     sprintf(dbuf, "%.512s\"%.128s...\"",
+                                //         dbuf, ebuf);
+                                // } else {
+                                //     sprintf(dbuf, "%.512s\"%.128s\"", dbuf, ebuf);
+                                // }
+                                snprintf(dbuf_scratch, sizeof(dbuf_scratch), (strlen(dbuf) > 128 ? "%.512s\"%.128s...\"" : "%.512s\"%.128s\""), dbuf, ebuf);
+                                strcpy(dbuf, dbuf_scratch);
                             }
-                            sprintf(dbuf, "%s%c", dbuf, MFUN_ARGEND);
+                            // sprintf(dbuf, "%.*s%c", (int)strlen(dbuf) - 2, dbuf, MFUN_ARGEND);
+                            snprintf(dbuf_scratch, sizeof(dbuf_scratch), "%.*s%c", (int)strlen(dbuf) - 2, dbuf, MFUN_ARGEND);
+                            strcpy(dbuf, dbuf_scratch);
                         }
                         if (argc < mfun_list[s].minargs) {
-                            char *zptr = get_mvar("how");
+                            char* zptr = get_mvar("how");
                             sprintf(ebuf, "%s %c%s%c: Too few arguments",
-                                    zptr, MFUN_LEADCHAR,
-                                    (varflag? cmdbuf : mfun_list[s].name),
-                                    MFUN_ARGEND);
+                                zptr, MFUN_LEADCHAR,
+                                (varflag ? cmdbuf : mfun_list[s].name),
+                                MFUN_ARGEND);
                             notify_nolisten(player, ebuf, 1);
                             return NULL;
-                        } else if (mfun_list[s].maxargs > 0 &&
-				    argc > mfun_list[s].maxargs) {
-                            char *zptr = get_mvar("how");
+                        } else if (mfun_list[s].maxargs > 0 && argc > mfun_list[s].maxargs) {
+                            char* zptr = get_mvar("how");
                             sprintf(ebuf, "%s %c%s%c: Too many arguments",
-                                    zptr, MFUN_LEADCHAR,
-                                    (varflag? cmdbuf : mfun_list[s].name),
-                                    MFUN_ARGEND);
+                                zptr, MFUN_LEADCHAR,
+                                (varflag ? cmdbuf : mfun_list[s].name),
+                                MFUN_ARGEND);
                             notify_nolisten(player, ebuf, 1);
                             return NULL;
                         } else {
                             ptr = mfun_list[s].mfn(player, what, perms, argc,
-                                                   argv, buf, mesgtyp);
-			    if (!ptr) {
-				outbuf[q] = '\0';
-				return NULL;
-			    }
+                                argv, buf, mesgtyp);
+                            if (!ptr) {
+                                outbuf[q] = '\0';
+                                return NULL;
+                            }
                             if (mfun_list[s].postp) {
                                 dptr = MesgParse(ptr, buf);
                                 if (!dptr) {
-                                    char *zptr = get_mvar("how");
+                                    char* zptr = get_mvar("how");
                                     sprintf(ebuf, "%s %c%s%c (returned string)",
-                                            zptr, MFUN_LEADCHAR,
-                                            (varflag?cmdbuf:mfun_list[s].name),
-                                            MFUN_ARGEND);
+                                        zptr, MFUN_LEADCHAR,
+                                        (varflag ? cmdbuf : mfun_list[s].name),
+                                        MFUN_ARGEND);
                                     notify_nolisten(player, ebuf, 1);
                                     return NULL;
                                 }
-				ptr = dptr;
+                                ptr = dptr;
                             }
                         }
                         if (mesgtyp & MPI_ISDEBUG) {
-                            sprintf(dbuf, "%.512s = \"%.512s\"", dbuf,
-                                    cr2slash(ebuf, ptr));
+                            snprintf(dbuf_scratch, sizeof(dbuf_scratch), "%.512s = \"%.512s\"", dbuf, cr2slash(ebuf, ptr));
+                            strcpy(dbuf, dbuf_scratch);
                             notify_nolisten(player, dbuf, 1);
                         }
                     } else if (msg_is_macro(player, what, perms, cmdbuf)) {
                         if (wbuf[p] == MFUN_ARGEND) {
                             argc = 0;
-			    p++;
+                            p++;
                         } else {
-			    p++;
-                            argc = mesg_args(wbuf+p, argv, MFUN_LEADCHAR,
-				 MFUN_ARGSEP, MFUN_ARGEND, MFUN_LITCHAR, 9);
-			    if (argc == -1) {
-				char *zptr = get_mvar("how");
-				sprintf(ebuf, "%s %c%s%c: End brace not found.",
-					zptr, MFUN_LEADCHAR, cmdbuf,
-					MFUN_ARGEND);
-				notify_nolisten(player, ebuf, 1);
-				return NULL;
-			    }
+                            p++;
+                            argc = mesg_args(wbuf + p, argv, MFUN_LEADCHAR,
+                                MFUN_ARGSEP, MFUN_ARGEND, MFUN_LITCHAR, 9);
+                            if (argc == -1) {
+                                char* zptr = get_mvar("how");
+                                sprintf(ebuf, "%s %c%s%c: End brace not found.",
+                                    zptr, MFUN_LEADCHAR, cmdbuf,
+                                    MFUN_ARGEND);
+                                notify_nolisten(player, ebuf, 1);
+                                return NULL;
+                            }
                         }
                         msg_unparse_macro(player, what, perms, cmdbuf, argc,
-					    argv, (wbuf+p), (BUFFER_LEN - p));
-			p--;
+                            argv, (wbuf + p), (BUFFER_LEN - p));
+                        p--;
                         ptr = NULL;
                     } else {
-			/* unknown function */
-			char *zptr = get_mvar("how");
-			sprintf(ebuf, "%s %c%s%c: Unrecognized function.",
-				zptr, MFUN_LEADCHAR, cmdbuf, MFUN_ARGEND);
-			notify_nolisten(player, ebuf, 1);
-			return NULL;
+                        /* unknown function */
+                        char* zptr = get_mvar("how");
+                        sprintf(ebuf, "%s %c%s%c: Unrecognized function.",
+                            zptr, MFUN_LEADCHAR, cmdbuf, MFUN_ARGEND);
+                        notify_nolisten(player, ebuf, 1);
+                        return NULL;
                     }
                 } else {
                     showtextflag = 1;
-                    p = (int) (ptr - wbuf);
-                    if (q < (maxchars - 1))
+                    p = (int)(ptr - wbuf);
+                    if (q < (maxchars - 1)) {
                         outbuf[q++] = MFUN_LEADCHAR;
-                    ptr = "";   /* unknown substitution type */
+                    }
+                    ptr = ""; /* unknown substitution type */
                 }
-                while (ptr && *ptr && q < (maxchars -1))
+                while (ptr && *ptr && q < (maxchars - 1)) {
                     outbuf[q++] = *(ptr++);
+                }
             }
         } else {
             outbuf[q++] = wbuf[p];
@@ -1213,17 +1223,16 @@ mesg_parse(dbref player, dbref what, dbref perms, const char *inbuf, char *outbu
     }
     outbuf[q] = '\0';
     if ((mesgtyp & MPI_ISDEBUG) && showtextflag) {
-        char *zptr = get_mvar("how");
-        sprintf(dbuf, "%s %*s\"%.512s\"", zptr, (mesg_rec_cnt*2-4), "",
-                cr2slash(buf2, outbuf));
+        char* zptr = get_mvar("how");
+        sprintf(dbuf, "%s %*s\"%.512s\"", zptr, (mesg_rec_cnt * 2 - 4), "",
+            cr2slash(buf2, outbuf));
         notify_nolisten(player, dbuf, 1);
     }
     mesg_rec_cnt--;
     return (outbuf);
 }
 
-char   *
-do_parse_mesg_2(dbref player, dbref what, dbref perms, const char *inbuf, const char *abuf, char *outbuf, int mesgtyp)
+char* do_parse_mesg_2(dbref player, dbref what, dbref perms, const char* inbuf, const char* abuf, char* outbuf, int mesgtyp)
 {
 
     char howvar[BUFFER_LEN];
@@ -1273,7 +1282,6 @@ do_parse_mesg_2(dbref player, dbref what, dbref perms, const char *inbuf, const 
 
     return outbuf;
 }
-
 
 char *
 do_parse_mesg(dbref player, dbref what, const char *inbuf, const char *abuf, char *outbuf, int mesgtyp)

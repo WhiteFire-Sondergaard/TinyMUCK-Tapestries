@@ -1276,6 +1276,7 @@ mfn_convtime(MFUNARGS)
 const char *
 mfn_ltimestr(MFUNARGS)
 {
+    char tmpbuf[24];
     int tm = atol(argv[0]);
     int wk, dy, hr, mn;
 
@@ -1303,30 +1304,38 @@ mfn_ltimestr(MFUNARGS)
     }
     if (dy) {
         if (*buf) {
-            sprintf(buf, "%s, %d day%s", buf, dy, (dy == 1)? "" : "s");
+            strcat(buf, ", ");
+            //sprintf(buf, "%s, %d day%s", buf, dy, (dy == 1)? "" : "s");
         } else {
-            sprintf(buf, "%d day%s", dy, (dy == 1)? "" : "s");
+            sprintf(tmpbuf, "%d day%s", dy, (dy == 1)? "" : "s");
+            strcat(buf, tmpbuf);
         }
     }
     if (hr) {
         if (*buf) {
-            sprintf(buf, "%s, %d hour%s", buf, hr, (hr == 1)? "" : "s");
+            strcat(buf, ", ");
+            // sprintf(buf, "%s, %d hour%s", buf, hr, (hr == 1)? "" : "s");
         } else {
-            sprintf(buf, "%d hour%s", hr, (hr == 1)? "" : "s");
+            sprintf(tmpbuf, "%d hour%s", hr, (hr == 1)? "" : "s");
+            strcat(buf, tmpbuf);
         }
     }
     if (mn) {
         if (*buf) {
-            sprintf(buf, "%s, %d min%s", buf, mn, (mn == 1)? "" : "s");
+            strcat(buf, ", ");
+            // sprintf(buf, "%s, %d min%s", buf, mn, (mn == 1)? "" : "s");
         } else {
-            sprintf(buf, "%d min%s", mn, (mn == 1)? "" : "s");
+            sprintf(tmpbuf, "%d min%s", mn, (mn == 1)? "" : "s");
+            strcat(buf, tmpbuf);
         }
     }
     if (tm || !*buf) {
         if (*buf) {
-            sprintf(buf, "%s, %d sec%s", buf, tm, (tm == 1)? "" : "s");
+            strcat(buf, ", ");
+            // sprintf(buf, "%s, %d sec%s", buf, tm, (tm == 1)? "" : "s");
         } else {
-            sprintf(buf, "%d sec%s", tm, (tm == 1)? "" : "s");
+            sprintf(tmpbuf, "%d sec%s", tm, (tm == 1)? "" : "s");
+            strcat(buf, tmpbuf);
         }
     }
     return buf;

@@ -148,11 +148,12 @@ free_timenode(timequeue ptr)
 int
 control_process(dbref player, int count)
 {
-    timequeue tmp, ptr = tqhead;
+    // timequeue tmp;
+	timequeue ptr = tqhead;
 
-    tmp = ptr;
+    // tmp = ptr;
     while ((ptr) && (count != ptr->eventnum)) {
-	tmp = ptr;
+	// tmp = ptr;
 	ptr = ptr->next;
     }
 
@@ -416,7 +417,7 @@ handle_read_event(dbref player, const char *command)
 void
 next_timequeue_event()
 {
-    dbref   tmpcp;
+    // dbref   tmpcp;
     int     tmpbl, tmpfg;
     timequeue lastevent, event;
     int     maxruns = 0;
@@ -475,7 +476,7 @@ next_timequeue_event()
 	} else if (event->typ == TQ_MUF_TYP) {
 	    if (Typeof(event->called_prog) == TYPE_PROGRAM) {
 		if (event->subtyp == TQ_MUF_DELAY) {
-		    tmpcp = DBFETCH(event->uid)->sp.player.curr_prog;
+		    // tmpcp = DBFETCH(event->uid)->sp.player.curr_prog;
 		    tmpbl = DBFETCH(event->uid)->sp.player.block;
 		    tmpfg = (event->fr->multitask != BACKGROUND);
 		    interp_loop(event->uid,event->called_prog,event->fr,0);
@@ -563,25 +564,25 @@ list_events(dbref player)
 	    }
 	}
 	if (ptr->typ == TQ_MUF_TYP && ptr->subtyp == TQ_MUF_DELAY) {
-	    (void) sprintf(buf, "%8d %4s %4s %5d %4.1f #%-6d %-16s %.512s",
+	    (void) sprintf(buf, "%8d %4.8s %4.8s %5d %4.1f #%-6d %-16s %.512s",
 			   ptr->eventnum, buf2,
 			   time_format_2((long) etime),
 			   (ptr->fr->instcnt / 1000), pcnt,
 			   ptr->called_prog, NAME(ptr->uid),
 			   ptr->called_data);
 	} else if (ptr->typ == TQ_MUF_TYP && ptr->subtyp == TQ_MUF_READ) {
-	    (void) sprintf(buf, "%8d %4s %4s %5d %4.1f #%-6d %-16s %.512s",
+	    (void) sprintf(buf, "%8d %4.8s %4.8s %5d %4.1f #%-6d %-16s %.512s",
 			   ptr->eventnum, "--",
 			   time_format_2((long) etime),
 			   (ptr->fr->instcnt / 1000), pcnt,
 			   ptr->called_prog, NAME(ptr->uid),
 			   ptr->called_data);
 	} else if (ptr->typ == TQ_MPI_TYP) {
-	    (void) sprintf(buf, "%8d %4s   --   MPI   -- #%-6d %-16s \"%.512s\"",
+	    (void) sprintf(buf, "%8d %4.8s   --   MPI   -- #%-6d %-16s \"%.512s\"",
 			   ptr->eventnum, buf2, ptr->trig, NAME(ptr->uid),
 			   ptr->called_data);
 	} else {
-	    (void) sprintf(buf, "%8d %4s   0s     0   -- #%-6d %-16s \"%.512s\"",
+	    (void) sprintf(buf, "%8d %4.8s   0s     0   -- #%-6d %-16s \"%.512s\"",
 			   ptr->eventnum, buf2, ptr->called_prog,
 			   NAME(ptr->uid), ptr->called_data);
 	}

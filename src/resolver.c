@@ -49,7 +49,7 @@ const char *addrout(long, int, int);
 
 struct hostcache {
     long ipnum;
-    char name[128];
+    char name[256];
     time_t time;
     struct hostcache *next;
     struct hostcache **prev;
@@ -134,7 +134,8 @@ hostadd(long ip, const char *name)
     hostcache_list = ptr;
     ptr->ipnum = ip;
     ptr->time = 0;
-    strcpy(ptr->name, name);
+    snprintf(ptr->name, sizeof(ptr->name), "%.*s",
+             (int)sizeof(ptr->name) - 1, name);
     hostprune();
 }
 
@@ -314,10 +315,45 @@ bad:
 
 
 /*  addrout -- Translate address 'a' from int to text.          */
+static const char *
+format_addrout(const char *host, const char *user, int port)
+{
+    static char buf[128];
+    char suffix[32];
+    size_t room, host_len, user_len;
+
+    if (user != NULL) {
+        room = sizeof(buf) - 3; /* NUL plus '(' and ')' */
+        user_len = strlen(user);
+        if (user_len > room) {
+            user_len = room;
+        }
+
+        host_len = strlen(host);
+        if (host_len > room - user_len) {
+            host_len = room - user_len;
+        }
+
+        snprintf(buf, sizeof(buf), "%.*s(%.*s)",
+                 (int)host_len, host, (int)user_len, user);
+    } else {
+        snprintf(suffix, sizeof(suffix), "(%d)", port);
+        room = sizeof(buf) - 1 - strlen(suffix);
+        host_len = strlen(host);
+        if (host_len > room) {
+            host_len = room;
+        }
+
+        snprintf(buf, sizeof(buf), "%.*s%s",
+                 (int)host_len, host, suffix);
+    }
+
+    return buf;
+}
+
 const char *
 addrout(long a, int prt, int myprt)
 {
-    static char buf[128];
     char tmpbuf[128];
     const char *ptr, *ptr2;
     struct in_addr addr;
@@ -328,25 +364,14 @@ addrout(long a, int prt, int myprt)
     ptr = hostfetch(ntohl(a));
     if (ptr) {
         ptr2 = get_username(a, prt, myprt);
-        if (ptr2) {
-	    sprintf(buf, "%s(%s)", ptr, ptr2);
-	} else {
-	    sprintf(buf, "%s(%d)", ptr, prt);
-        }
-	return buf;
+        return format_addrout(ptr, ptr2, prt);
     }
 
     he = gethostbyaddr(((char *)&addr), sizeof(addr), AF_INET);
     if (he) {
-        strcpy(tmpbuf, he->h_name);
-        hostadd(ntohl(a), tmpbuf);
+        hostadd(ntohl(a), he->h_name);
         ptr = get_username(a, prt, myprt);
-        if (ptr) {
-	    sprintf(buf, "%s(%s)", tmpbuf, ptr);
-	} else {
-	    sprintf(buf, "%s(%d)", tmpbuf, prt);
-        }
-	return buf;
+        return format_addrout(he->h_name, ptr, prt);
     }
 
     a = ntohl(a);
@@ -358,12 +383,7 @@ addrout(long a, int prt, int myprt)
     );
     hostadd_timestamp(a, tmpbuf);
     ptr = get_username(htonl(a), prt, myprt);
-    if (ptr) {
-	sprintf(buf, "%s(%s)", tmpbuf, ptr);
-    } else {
-	sprintf(buf, "%s(%d)", tmpbuf, prt);
-    }
-    return buf;
+    return format_addrout(tmpbuf, ptr, prt);
 }
 
 

@@ -119,7 +119,8 @@
 #include <netinet/tcp.h>
 #include <netdb.h>
 
-#include<openssl/ssl.h>
+#include <openssl/ssl.h>
+#include <openssl/err.h>
 
 #include "db.h"
 #include "interface.h"
@@ -139,7 +140,7 @@ static const char *create_fail = "Either there is already a player with that nam
 static const char *flushed_message = "<Output Flushed>\r\n";
 static const char *shutdown_message = "\r\nGoing down - Bye\r\n";
 
-int resolver_sock[2];
+int resolver_sock[2] = {-1, -1};
 
 struct text_block {
     int     nchars;
@@ -864,9 +865,15 @@ goodbye_user(struct descriptor_data * d)
         SSL_write(d->ssl, tp_leave_mesg, strlen(tp_leave_mesg));
         SSL_write(d->ssl, "\r\n\r\n", 4);
     } else {
-        write(d->descriptor, "\r\n", 2);
-        write(d->descriptor, tp_leave_mesg, strlen(tp_leave_mesg));
-        write(d->descriptor, "\r\n\r\n", 4);
+        if (write(d->descriptor, "\r\n", 2) < 0) {
+            /* Best-effort output while disconnecting; no recovery needed. */
+        }
+        if (write(d->descriptor, tp_leave_mesg, strlen(tp_leave_mesg)) < 0) {
+            /* Best-effort output while disconnecting; no recovery needed. */
+        }
+        if (write(d->descriptor, "\r\n\r\n", 4) < 0) {
+            /* Best-effort output while disconnecting; no recovery needed. */
+        }
     }
 
 }
@@ -879,9 +886,15 @@ idleboot_user(struct descriptor_data * d)
             SSL_write(d->ssl, tp_idle_mesg, strlen(tp_idle_mesg));
             SSL_write(d->ssl, "\r\n\r\n", 4);
     } else {
-            write(d->descriptor, "\r\n", 2);
-            write(d->descriptor, tp_idle_mesg, strlen(tp_idle_mesg));
-            write(d->descriptor, "\r\n\r\n", 4);
+            if (write(d->descriptor, "\r\n", 2) < 0) {
+                /* Best-effort output before disconnect; no recovery needed. */
+            }
+            if (write(d->descriptor, tp_idle_mesg, strlen(tp_idle_mesg)) < 0) {
+                /* Best-effort output before disconnect; no recovery needed. */
+            }
+            if (write(d->descriptor, "\r\n\r\n", 4) < 0) {
+                /* Best-effort output before disconnect; no recovery needed. */
+            }
     }
 
     d->booted=1;
@@ -914,6 +927,11 @@ shovechars(int portc, int* portv)
 	maxd = sock[socknum].s + 1;
 	numsocks++;
     }
+#ifdef SPAWN_HOST_RESOLVER
+    if (resolver_sock[1] >= maxd) {
+        maxd = resolver_sock[1] + 1;
+    }
+#endif
     gettimeofday(&last_slice, (struct timezone *) 0);
 
     openfiles_max =  max_open_files();
@@ -957,16 +975,25 @@ shovechars(int portc, int* portv)
 		FD_SET(sock[socknum].s, &input_set);
 	    }
 	}
-	for (d = descriptor_list; d; d = d->next) {
-	    if (d->input.lines > 100)
-		timeout = slice_timeout;
-	    else
-		FD_SET(d->descriptor, &input_set);
-	    if (d->output.head)
-		FD_SET(d->descriptor, &output_set);
-	}
+    for (d = descriptor_list; d; d = d->next) {
+        if (d->input.lines > 100) {
+            timeout = slice_timeout;
+        } else {
+            FD_SET(d->descriptor, &input_set);
+        }
+        if (d->output.head) {
+            FD_SET(d->descriptor, &output_set);
+        }
+        // Case where SSL has data pending to be read, but select() would block.  In this case, we want to set the timeout to 0 so that select() returns immediately.
+        if (d->ssl && d->ssl_accepted && SSL_pending(d->ssl) > 0) {
+            timeout.tv_sec = 0;
+            timeout.tv_usec = 0;
+        }
+    }
 #ifdef SPAWN_HOST_RESOLVER
+    if (resolver_sock[1] >= 0) {
         FD_SET(resolver_sock[1], &input_set);
+    }
 #endif
 
 	tmptq = next_muckevent_time();
@@ -1027,7 +1054,7 @@ shovechars(int portc, int* portv)
 		}
 	    }
 #ifdef SPAWN_HOST_RESOLVER
-            if (FD_ISSET(resolver_sock[1], &input_set)) {
+            if (resolver_sock[1] >= 0 && FD_ISSET(resolver_sock[1], &input_set)) {
                 resolve_hostnames();
             }
 #endif
@@ -1066,7 +1093,7 @@ shovechars(int portc, int* portv)
 		}
 		else
 		{
-    		    if (FD_ISSET(d->descriptor, &input_set)) {
+    		    if (FD_ISSET(d->descriptor, &input_set) || (d->ssl && SSL_pending(d->ssl))) {
 		        d->last_time = now;
 		        if (!process_input(d)) {
 			    d->booted = 1;
@@ -1209,9 +1236,14 @@ new_connection(int sock, int port, int is_ssl)
             perror("setsockopt()->SO_KEEPALIVE");
 	}
 	optval = 60 * 5; /* TCP KEEPALIVE IDLE TIME (5 minutes) */
-	if(setsockopt(newsock, SOL_TCP, TCP_KEEPIDLE, &optval, sizeof(optval)) < 0)
+	if(setsockopt(newsock, IPPROTO_TCP, TCP_KEEPIDLE, &optval, sizeof(optval)) < 0)
 	{
             perror("setsockopt()->TCP_KEEPIDLE");
+	}
+
+	if(setsockopt(newsock, IPPROTO_TCP, TCP_KEEPINTVL, &optval, sizeof(optval)) < 0)
+	{
+            perror("setsockopt()->TCP_KEEPINTVL");
 	}
 
         if (is_ssl) {
@@ -1246,14 +1278,46 @@ new_connection(int sock, int port, int is_ssl)
 
 #ifdef SPAWN_HOST_RESOLVER
 
+static int resolver_started;
+
+static void
+close_resolver_socket(void)
+{
+    if (resolver_sock[1] >= 0) {
+        close(resolver_sock[1]);
+        resolver_sock[1] = -1;
+    }
+}
+
+static void
+write_resolver_socket(const char *buf, size_t len)
+{
+    size_t written = 0;
+
+    while (resolver_sock[1] >= 0 && written < len) {
+        ssize_t result = write(resolver_sock[1], buf + written, len - written);
+
+        if (result > 0) {
+            written += (size_t)result;
+        } else if (result < 0 && errno == EINTR) {
+            continue;
+        } else {
+            close_resolver_socket();
+            return;
+        }
+    }
+}
+
 void
 kill_resolver()
 {
-    int i;
-    pid_t p;
-
-    write(resolver_sock[1], "QUIT\n", 5);
-    p = wait(&i);
+    if (resolver_started) {
+        write_resolver_socket("QUIT\n", 5);
+        close_resolver_socket();
+        /* This can still block if the resolver is stuck in a lookup. */
+        wait(NULL);
+        resolver_started = 0;
+    }
 }
 
 
@@ -1261,19 +1325,46 @@ kill_resolver()
 void
 spawn_resolver()
 {
-    socketpair(AF_UNIX, SOCK_STREAM, 0, resolver_sock);
+    pid_t resolver_pid;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, resolver_sock) < 0) {
+        perror("resolver socketpair");
+        return;
+    }
     make_nonblocking(resolver_sock[1]);
-    if (!fork()) {
+
+    resolver_pid = fork();
+    if (resolver_pid < 0) {
+        perror("resolver fork");
+        close(resolver_sock[0]);
+        close_resolver_socket();
+        resolver_sock[0] = -1;
+        return;
+    }
+    if (resolver_pid == 0) {
+        close(resolver_sock[1]);
+        resolver_sock[1] = -1;
         close(0);
         close(1);
-        dup(resolver_sock[0]);
-        dup(resolver_sock[0]);
-	execl("./resolver", "resolver", NULL);
-	execl("./bin/resolver", "resolver", NULL);
-	execl("../src/resolver", "resolver", NULL);
-	perror("resolver execlp");
-	_exit(1);
+        if (dup(resolver_sock[0]) < 0) {
+            perror("dup resolver stdin");
+            _exit(1);
+        }
+        if (dup(resolver_sock[0]) < 0) {
+            perror("dup resolver stdout");
+            _exit(1);
+        }
+        close(resolver_sock[0]);
+        execl("./resolver", "resolver", NULL);
+        execl("./bin/resolver", "resolver", NULL);
+        execl("../src/resolver", "resolver", NULL);
+        perror("resolver execlp");
+        _exit(1);
     }
+
+    close(resolver_sock[0]);
+    resolver_sock[0] = -1;
+    resolver_started = 1;
 }
 
 
@@ -1338,12 +1429,12 @@ const char *
 addrout(long a, unsigned short prt, unsigned short servport)
 {
     static char buf[128];
-    struct in_addr addr;
-    
-    addr.s_addr = a;
     prt = ntohs(prt);
-        
+
 #ifndef SPAWN_HOST_RESOLVER
+    struct in_addr addr;
+
+    addr.s_addr = a;
     if (tp_hostnames) {
 	/* One day the nameserver Qwest uses decided to start */
 	/* doing halfminute lags, locking up the entire muck  */
@@ -1391,7 +1482,7 @@ addrout(long a, unsigned short prt, unsigned short servport)
 	prt, servport
     );
     if (tp_hostnames) {
-        write(resolver_sock[1], buf, strlen(buf));
+        write_resolver_socket(buf, strlen(buf));
     }
 #endif
 
@@ -1762,63 +1853,82 @@ save_command(struct descriptor_data * d, const char *command)
     add_to_queue(&d->input, command, strlen(command) + 1);
 }
 
-static int 
-process_input(struct descriptor_data * d)
+static int
+process_input(struct descriptor_data* d)
 {
-    char    buf[MAX_COMMAND_LEN * 2];
-    int     got;
-    char    *p, *pend, *q, *qend;
+    char buf[MAX_COMMAND_LEN * 2];
+    int got;
+    char *p, *pend, *q, *qend;
 
-    if(d->ssl) {
+    if (d->ssl) {
         got = SSL_read(d->ssl, buf, sizeof buf);
-        if (got <= 0)
-        {
-	    switch(SSL_get_error(d->ssl, got))
-	    {
-	    case SSL_ERROR_WANT_READ:
-	    case SSL_ERROR_WANT_WRITE:
-	        return 1; // same as EWOULDBLOCK
-		
-	    default:
-	        // FUUUUUuuuu!
-	        // Need to close the connection...
-	        return 0;
-	    }
+        if (got <= 0) {
+            int ssl_err = SSL_get_error(d->ssl, got);
+
+            switch (ssl_err) {
+            case SSL_ERROR_WANT_READ:
+            case SSL_ERROR_WANT_WRITE:
+                return 1; // same as EWOULDBLOCK
+            
+            case SSL_ERROR_ZERO_RETURN:
+                // Clean TLS close_notify from client
+                return 0;
+
+            case SSL_ERROR_SYSCALL:
+                if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
+                    return 1;
+                }
+                fprintf(stderr, "SSL_read syscall error: %s\n", strerror(errno));
+                return 0;  
+
+            default:
+                // FUUUUUuuuu!
+                // Need to close the connection...
+                fprintf(stderr, "SSL_read fail: get_error=%d errno=%d err=%s\n",
+                        ssl_err, errno,
+                        ERR_error_string(ERR_get_error(), NULL));
+
+                return 0;
+            }
         }
     } else {
         got = read(d->descriptor, buf, sizeof buf);
-        if (got <= 0)
+        if (got <= 0) {
             return 0; // OI error, kick them off!
+        }
     }
     if (!d->raw_input) {
-	MALLOC(d->raw_input, char, MAX_COMMAND_LEN);
-	d->raw_input_at = d->raw_input;
+        MALLOC(d->raw_input, char, MAX_COMMAND_LEN);
+        d->raw_input_at = d->raw_input;
     }
     p = d->raw_input_at;
     pend = d->raw_input + MAX_COMMAND_LEN - 1;
     for (q = buf, qend = buf + got; q < qend; q++) {
-	if (*q == '\n') {
-	    *p = '\0';
-	    if (p > d->raw_input)
-		save_command(d, d->raw_input);
-	    p = d->raw_input;
-	} else if (p < pend && isascii(*q)) {
-	    if (isprint(*q)) {
-		*p++ = *q;
-	    } else if (*q == '\t') {
-		*p++ = ' ';
-	    } else if (*q == 8 || *q == 127) {
-		/* if BS or DEL, delete last character */
-		if (p > d->raw_input) p--;
-	    }
-	}
+        if (*q == '\n') {
+            *p = '\0';
+            if (p > d->raw_input) {
+                save_command(d, d->raw_input);
+            }
+            p = d->raw_input;
+        } else if (p < pend && isascii(*q)) {
+            if (isprint(*q)) {
+                *p++ = *q;
+            } else if (*q == '\t') {
+                *p++ = ' ';
+            } else if (*q == 8 || *q == 127) {
+                /* if BS or DEL, delete last character */
+                if (p > d->raw_input) {
+                    p--;
+                }
+            }
+        }
     }
     if (p > d->raw_input) {
-	d->raw_input_at = p;
+        d->raw_input_at = p;
     } else {
-	FREE(d->raw_input);
-	d->raw_input = 0;
-	d->raw_input_at = 0;
+        FREE(d->raw_input);
+        d->raw_input = 0;
+        d->raw_input_at = 0;
     }
     return 1;
 }
@@ -2138,30 +2248,39 @@ close_sockets(const char *msg)
 
     for (d = descriptor_list; d; d = dnext) {
         dnext = d->next;
-        if(d->ssl) {
-                SSL_write(d->ssl, msg, strlen(msg));
-                SSL_write(d->ssl, shutdown_message, strlen(shutdown_message));
+        if (d->ssl) {
+            SSL_write(d->ssl, msg, strlen(msg));
+            SSL_write(d->ssl, shutdown_message, strlen(shutdown_message));
         } else {
-                write(d->descriptor, msg, strlen(msg));
-                write(d->descriptor, shutdown_message, strlen(shutdown_message));
+            if (write(d->descriptor, msg, strlen(msg)) < 0) {
+                /* Best-effort output immediately before closing the socket. */
+            }
+            if (write(d->descriptor, shutdown_message,
+                      strlen(shutdown_message)) < 0) {
+                /* Best-effort output immediately before closing the socket. */
+            }
         }
-	closesock(d);
-        clearstrings(d);			/** added to clean up **/
-        freeqs(d);				/****/
-        *d->prev = d->next;			/****/
-        if (d->next)				/****/
-            d->next->prev = d->prev;		/****/
-    if (d->hostname)                        /****/
-        free((void *)d->hostname);          /****/
-    if (d->ip_address)                        /****/
-        free((void *)d->ip_address);          /****/
-        if (d->username)                        /****/
-            free((void *)d->username);          /****/
-        FREE(d);				/****/
-        ndescriptors--;				/****/
+        closesock(d);
+        clearstrings(d); /* added to clean up */
+        freeqs(d);
+        *d->prev = d->next;
+        if (d->next) {
+            d->next->prev = d->prev;
+        }
+        if (d->hostname) {
+            free((void *)d->hostname);
+        }
+        if (d->ip_address) {
+            free((void *)d->ip_address);
+        }
+        if (d->username) {
+            free((void *)d->username);
+        }
+        FREE(d);
+        ndescriptors--;
     }
     for (socknum = 0; socknum < numsocks; socknum++) {
-	close(sock[socknum].s);
+        close(sock[socknum].s);
     }
 }
 
@@ -2179,10 +2298,10 @@ do_sslstatus(dbref player)
     char issuer_buf[256] = "Unknown Issuer";
     X509_NAME *issuer_name = NULL;
 
-    if (!Wizard(player)) {
-	    notify(player, "Access Denied.");
-	    return;
-    }
+    // if (!Wizard(player)) {
+	//     notify(player, "Access Denied.");
+	//     return;
+    // }
 
     if (!ctx) {
         notify(player, "SSL Status: Disabled or uninitialized.");

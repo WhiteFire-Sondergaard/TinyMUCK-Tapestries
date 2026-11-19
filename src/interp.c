@@ -212,8 +212,8 @@ interp(dbref player, dbref location, dbref program,
 	DBFETCH(program)->sp.program.code[3].data.number++;
     }
     DBFETCH(program)->sp.program.instances++;
-    push(fr->argument.st, &(fr->argument.top), PROG_STRING, match_args ?
-	 MIPSCAST alloc_prog_string(match_args) : 0);
+    push(fr->argument.st, &(fr->argument.top), PROG_STRING, 
+		MIPSCAST alloc_prog_string(match_args));
     mv = interp_loop(player, program, fr, rettyp);
     return (mv);
 }

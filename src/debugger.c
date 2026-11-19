@@ -369,7 +369,7 @@ muf_debugger(dbref player, dbref program, const char *text, struct frame *fr)
     char buf[BUFFER_LEN];
     char *ptr, *ptr2, *arg;
     struct inst *pinst;
-    dbref ref;
+    // dbref ref;
     int i, j, cnt;
 
     while (isspace(*text)) text++;
@@ -634,7 +634,7 @@ muf_debugger(dbref player, dbref program, const char *text, struct frame *fr)
         i = atoi(arg);
         if (!i) i = STACK_SIZE;
         ptr = "";
-        ref = program;
+        // ref = program;
         for (j = fr->argument.top; j>0 && i-->0;) {
             cnt = 0;
             do {

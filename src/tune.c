@@ -4,6 +4,8 @@
 #include "defaults.h"
 #include "externs.h"
 
+#include <stdlib.h>
+
 
 const char *tp_dumpwarn_mesg	= DUMPWARN_MESG;
 const char *tp_deltawarn_mesg	= DELTAWARN_MESG;
@@ -614,8 +616,19 @@ tune_load_parms_from_file(FILE *f, dbref player, int cnt)
     char *c, *p;
     int result;
 
-    while (!feof(f) && (cnt<0 || cnt--)) {
-	fgets(buf, sizeof(buf), f);
+    while (cnt < 0 || cnt > 0) {
+    if (cnt < 0) {
+        if (fgets(buf, sizeof(buf), f) == NULL) {
+        if (feof(f) && !ferror(f)) {
+            break;
+        }
+        fprintf(stderr, "Fatal Error: Unable to read tuning parameters.\n");
+        abort();
+        }
+    } else {
+        fgets_or_abort(buf, sizeof(buf), f);
+        cnt--;
+    }
 	if (*buf != '#') {
 	    p = c = index(buf, '=');
 	    if (c) {

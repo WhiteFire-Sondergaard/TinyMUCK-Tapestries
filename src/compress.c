@@ -68,8 +68,7 @@ static int c_index,repeats;
 static int lastmatch,completematch,maxmatch;
 static char *to;
  
-static const char copyright[]="Copyright 1995 by Dragon's Eye Productions.";
- 
+static const char copyright[] __attribute__((used, unused)) = "Copyright 1995 by Dragon's Eye Productions.";
  
 unsigned long comp_read_line(FILE *file)
 {
