@@ -1,6 +1,7 @@
 /* Muf Interpreter and dispatcher. */
 
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 
 #include <sys/types.h>
@@ -61,7 +62,7 @@ void
 RCLEAR(struct inst * oper, char *file, int line)
 {
     if (oper->type == PROG_CLEARED) {
-	fprintf(stderr, "Attempt to re-CLEAR() instruction from %s:%hd "
+	stderr_log("Attempt to re-CLEAR() instruction from %s:%hd "
 "previously CLEAR()ed in %s:%d\n", file, line, 
 		(char *)oper->data.addr, // This is probably WRONG
 	       	oper->line);
@@ -230,7 +231,7 @@ prog_clean(struct frame * fr)
 
     for(ptr = free_frames_list; ptr; ptr = ptr->next) {
 	if (ptr == fr) {
-	    fprintf(stderr, "prog_clean(): Tried to free an already freed program frame!\n");
+	    stderr_log("prog_clean(): Tried to free an already freed program frame!\n");
 	    abort();
 	}
     }
@@ -757,7 +758,7 @@ interp_loop(dbref player, dbref program, struct frame * fr, int rettyp)
 		}               /* switch */
 		break;
 	    case PROG_CLEARED:
-		fprintf(stderr, "Attempt to execute instruction cleared by %s:%hd in program %d\n",
+		stderr_log("Attempt to execute instruction cleared by %s:%hd in program %d\n",
 		       (char *)pc->data.addr,  // This is probably WRONG
 		       pc->line, program);
 		pc = NULL;

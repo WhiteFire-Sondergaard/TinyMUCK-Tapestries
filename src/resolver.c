@@ -1,4 +1,5 @@
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 
 #ifdef SOLARIS
@@ -229,7 +230,7 @@ make_nonblocking(int s)
 #endif
 
     if (fcntl(s, F_SETFL, O_NONBLOCK) == -1) {
-	perror("make_nonblocking: fcntl");
+	stderr_perror("make_nonblocking: fcntl");
 	abort();
     }
 }
@@ -246,7 +247,7 @@ get_username(long a, int prt, int myprt)
     int timeout = IDENTD_TIMEOUT;
 
     if ((fd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
-        perror("resolver ident socket");
+        stderr_perror("resolver ident socket");
         return(0);
     }
 
@@ -412,7 +413,7 @@ do_resolve()
 		sleep(1);
 	    } else {
 		if (feof(stdin)) erreturn;
-	        perror("fgets");
+	        stderr_perror("fgets");
 	        erreturn;
 	    }
         }
@@ -440,7 +441,7 @@ int
 main(int argc, char **argv)
 {
     if (argc > 1) {
-	fprintf(stderr, "Usage: %s\n", *argv);
+	stderr_log("Usage: %s\n", *argv);
 	exit(1);
     }
 
@@ -449,7 +450,7 @@ main(int argc, char **argv)
 
     /* go do it */
     while(do_resolve());
-    fprintf(stderr, "Resolver exited.\n");
+    stderr_log("Resolver exited.\n");
 
     return 0;
 }

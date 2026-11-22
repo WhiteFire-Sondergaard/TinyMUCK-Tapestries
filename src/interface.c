@@ -103,6 +103,7 @@
  */
 
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 #include "match.h"
 #include "mpi.h"
@@ -282,14 +283,14 @@ unsigned long sel_prof_idle_use;
 void
 show_program_usage(char *prog)
 {
-    fprintf(stderr, "Usage: %s [<options>] infile dumpfile [portnum [portnum ...]]\n", prog);
-    fprintf(stderr, "            -convert       load db, save in current format, and quit.\n");
-    fprintf(stderr, "            -decompress    when saving db, save in uncompressed format.\n");
-    fprintf(stderr, "            -nosanity      don't do db sanity checks at startup time.\n");
-    fprintf(stderr, "            -insanity      load db, then enter interactive sanity editor.\n");
-    fprintf(stderr, "            -sanfix        attempt to auto-fix a corrupt db after loading.\n");
-    fprintf(stderr, "            -wizonly       only allow wizards to login.\n");
-    fprintf(stderr, "            -help          display this message.\n");
+    stderr_log("Usage: %s [<options>] infile dumpfile [portnum [portnum ...]]\n", prog);
+    stderr_log("            -convert       load db, save in current format, and quit.\n");
+    stderr_log("            -decompress    when saving db, save in uncompressed format.\n");
+    stderr_log("            -nosanity      don't do db sanity checks at startup time.\n");
+    stderr_log("            -insanity      load db, then enter interactive sanity editor.\n");
+    stderr_log("            -sanfix        attempt to auto-fix a corrupt db after loading.\n");
+    stderr_log("            -wizonly       only allow wizards to login.\n");
+    stderr_log("            -help          display this message.\n");
     exit(1);
 }
 
@@ -382,7 +383,7 @@ main(int argc, char **argv)
 
 #ifdef DISKBASE
     if (!strcmp(infile_name, outfile_name)) {
-	fprintf(stderr, "Output file must be different from the input file.");
+	stderr_log("Output file must be different from the input file.");
 	exit(3);
     }
 #endif
@@ -444,7 +445,7 @@ main(int argc, char **argv)
     sel_prof_idle_usec = 0;
     sel_prof_idle_use = 0;
     if (init_game(infile_name, outfile_name) < 0) {
-	fprintf(stderr, "Couldn't load %s!\n", infile_name);
+	stderr_log("Couldn't load %s!\n", infile_name);
 	exit(2);
     }
 
@@ -474,15 +475,15 @@ main(int argc, char **argv)
                SSL_CTX_set_security_level(ctx, 0);
 
                if(!SSL_CTX_use_certificate_chain_file(ctx, SSL_KEY_FILE)) {
-                       fprintf(stderr, "Couldn't load %s!\n", SSL_KEY_FILE);
+                       stderr_log("Couldn't load %s!\n", SSL_KEY_FILE);
                        exit(2);
                }
                if(!SSL_CTX_use_PrivateKey_file(ctx, SSL_KEY_FILE, SSL_FILETYPE_PEM)) {
-                       fprintf(stderr, "Couldn't load %s!\n", SSL_KEY_FILE);
+                       stderr_log("Couldn't load %s!\n", SSL_KEY_FILE);
                        exit(2);
                }
                if(!SSL_CTX_load_verify_locations(ctx, NULL, SSL_CA_DIR)) {
-                       fprintf(stderr, "Couldn't load CA from %s!\n", SSL_CA_DIR);
+                       stderr_log("Couldn't load CA from %s!\n", SSL_CA_DIR);
                        exit(2);
                }
        }
@@ -1013,7 +1014,7 @@ shovechars(int portc, int* portv)
 	if (select(maxd, &input_set, &output_set,
 		   (fd_set *) 0, &timeout) < 0) {
 	    if (errno != EINTR) {
-		perror("select");
+		stderr_perror("select");
 		return;
 	    }
 	} else {
@@ -1052,7 +1053,7 @@ shovechars(int portc, int* portv)
 			     *#endif
 			     */
 				) {
-			    perror("new_connection");
+			    stderr_perror("new_connection");
 			    /* return; */
 			}
 		    } else {
@@ -1240,17 +1241,17 @@ new_connection(int sock, int port, int is_ssl)
 	optval = 1; /* TCP KEEPALIVE ON */
 	if(setsockopt(newsock, SOL_SOCKET, SO_KEEPALIVE, &optval, sizeof(optval)) < 0)
 	{
-            perror("setsockopt()->SO_KEEPALIVE");
+            stderr_perror("setsockopt()->SO_KEEPALIVE");
 	}
 	optval = 60 * 5; /* TCP KEEPALIVE IDLE TIME (5 minutes) */
 	if(setsockopt(newsock, IPPROTO_TCP, TCP_KEEPIDLE, &optval, sizeof(optval)) < 0)
 	{
-            perror("setsockopt()->TCP_KEEPIDLE");
+            stderr_perror("setsockopt()->TCP_KEEPIDLE");
 	}
 
 	if(setsockopt(newsock, IPPROTO_TCP, TCP_KEEPINTVL, &optval, sizeof(optval)) < 0)
 	{
-            perror("setsockopt()->TCP_KEEPINTVL");
+            stderr_perror("setsockopt()->TCP_KEEPINTVL");
 	}
 
         if (is_ssl) {
@@ -1335,14 +1336,14 @@ spawn_resolver()
     pid_t resolver_pid;
 
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, resolver_sock) < 0) {
-        perror("resolver socketpair");
+        stderr_perror("resolver socketpair");
         return;
     }
     make_nonblocking(resolver_sock[1]);
 
     resolver_pid = fork();
     if (resolver_pid < 0) {
-        perror("resolver fork");
+        stderr_perror("resolver fork");
         close(resolver_sock[0]);
         close_resolver_socket();
         resolver_sock[0] = -1;
@@ -1354,18 +1355,18 @@ spawn_resolver()
         close(0);
         close(1);
         if (dup(resolver_sock[0]) < 0) {
-            perror("dup resolver stdin");
+            stderr_perror("dup resolver stdin");
             _exit(1);
         }
         if (dup(resolver_sock[0]) < 0) {
-            perror("dup resolver stdout");
+            stderr_perror("dup resolver stdout");
             _exit(1);
         }
         close(resolver_sock[0]);
         execl("./resolver", "resolver", NULL);
         execl("./bin/resolver", "resolver", NULL);
         execl("../src/resolver", "resolver", NULL);
-        perror("resolver execlp");
+        stderr_perror("resolver execlp");
         _exit(1);
     }
 
@@ -1627,20 +1628,20 @@ make_socket(int port)
 
     s = socket(AF_INET, SOCK_STREAM, 0);
     if (s < 0) {
-	perror("creating stream socket");
+	stderr_perror("creating stream socket");
 	exit(3);
     }
     opt = 1;
     if (setsockopt(s, SOL_SOCKET, SO_REUSEADDR,
 		   (char *) &opt, sizeof(opt)) < 0) {
-	perror("setsockopt");
+	stderr_perror("setsockopt");
 	exit(1);
     }
     server.sin_family = AF_INET;
     server.sin_addr.s_addr = INADDR_ANY;
     server.sin_port = htons(port);
     if (bind(s, (struct sockaddr *) & server, sizeof(server))) {
-	perror("binding stream socket");
+	stderr_perror("binding stream socket");
 	close(s);
 	exit(4);
     }
@@ -1729,20 +1730,6 @@ queue_string(struct descriptor_data * d, const char *s)
 }
 
 static void
-tls_log_prefix(struct descriptor_data *d, const char *operation)
-{
-    time_t now = time(NULL);
-    struct tm tm;
-    char timestamp[40];
-
-    if (!localtime_r(&now, &tm) ||
-        !strftime(timestamp, sizeof timestamp, "%Y-%m-%dT%H:%M:%S%z", &tm))
-        snprintf(timestamp, sizeof timestamp, "time-unavailable");
-    fprintf(stderr, "%s TLS descriptor=%d operation=%s ",
-            timestamp, d->descriptor, operation);
-}
-
-static void
 tls_log_error_queue(struct descriptor_data *d, const char *operation,
                     const char *label)
 {
@@ -1751,8 +1738,8 @@ tls_log_error_queue(struct descriptor_data *d, const char *operation,
 
     while ((error = ERR_get_error()) != 0) {
         ERR_error_string_n(error, message, sizeof message);
-        tls_log_prefix(d, operation);
-        fprintf(stderr, "%s=%s\n", label, message);
+        stderr_log("TLS descriptor=%d operation=%s %s=%s",
+                   d->descriptor, operation, label, message);
     }
 }
 
@@ -1779,16 +1766,14 @@ tls_operation_error(struct descriptor_data *d, const char *operation,
         ERR_peek_error() == 0)
         return ssl_error;
 
-    tls_log_prefix(d, operation);
-    fprintf(stderr, "ret=%d ssl_error=%d", ret, ssl_error);
     if (ssl_error == SSL_ERROR_SYSCALL) {
-        fprintf(stderr, " errno=%d", saved_errno);
-        if (saved_errno)
-            fprintf(stderr, " (%s)", strerror(saved_errno));
-        else
-            fprintf(stderr, " (no system error reported)");
+        stderr_log("TLS descriptor=%d operation=%s ret=%d ssl_error=%d errno=%d (%s)",
+                   d->descriptor, operation, ret, ssl_error, saved_errno,
+                   saved_errno ? strerror(saved_errno) : "no system error reported");
+    } else {
+        stderr_log("TLS descriptor=%d operation=%s ret=%d ssl_error=%d",
+                   d->descriptor, operation, ret, ssl_error);
     }
-    fputc('\n', stderr);
     tls_log_error_queue(d, operation, "openssl-error");
     return ssl_error;
 }
@@ -1819,7 +1804,7 @@ process_output(struct descriptor_data * d)
 
     /* drastic, but this may give us crash test data */
     if (!d || !d->descriptor) {
-        fprintf(stderr, "process_output: bad descriptor or connect struct!\n");
+        stderr_log("process_output: bad descriptor or connect struct!\n");
         abort();
     }
 
@@ -1883,7 +1868,7 @@ make_nonblocking(int s)
 #endif
 
     if (fcntl(s, F_SETFL, O_NONBLOCK) == -1) {
-	perror("make_nonblocking: fcntl");
+	stderr_perror("make_nonblocking: fcntl");
 	panic("O_NONBLOCK fcntl failed");
     }
 }
@@ -2510,7 +2495,7 @@ do_armageddon(dbref player, const char *msg)
 	strcat(buf, msg);
     log_status("ARMAGEDDON initiated by %s(%d): %s\n",
 	    NAME(player), player, msg);
-    fprintf(stderr, "ARMAGEDDON initiated by %s(%d): %s\n",
+    stderr_log("ARMAGEDDON initiated by %s(%d): %s\n",
 	    NAME(player), player, msg);
     close_sockets(buf);
 
@@ -2834,7 +2819,7 @@ do_setuid(char *name)
     }
     if (setuid(pw->pw_uid) == -1) {
 	log_status("can't setuid(%d): ", pw->pw_uid);
-	perror("setuid");
+	stderr_perror("setuid");
 	exit(1);
     }
 }
@@ -3217,7 +3202,7 @@ welcome_user(struct descriptor_data * d)
 
     if ((f = fopen(WELC_FILE, "r")) == NULL) {
 	queue_string(d, DEFAULT_WELCOME_MESSAGE);
-	perror("spit_file: welcome.txt");
+	stderr_perror("spit_file: welcome.txt");
     } else {
 	while (fgets(buf, sizeof buf, f)) {
 	    ptr = index(buf, '\n');
@@ -3321,7 +3306,7 @@ dump_mssp(struct descriptor_data * d)
 	// Dump static stuff from a file
 	if ((f = fopen(MSSP_FILE, "r")) == NULL) 
 	{
-		perror("spit_file: mssp.txt");
+		stderr_perror("spit_file: mssp.txt");
 	} 
 	else 
 	{

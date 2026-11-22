@@ -12,6 +12,7 @@
 #define PORT    4201
 
 #include <sys/param.h>
+#include "stderr_log.h"
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/resource.h>
@@ -55,22 +56,22 @@ main(argc, argv)
     signal(SIGHUP, SIG_IGN);	/* get socket, bind port to it      */
     s = socket(AF_INET, SOCK_STREAM, 0);
     if (s < 0) {
-	perror("announce: socket");
+	stderr_perror("announce: socket");
 	exit(1);
     }
     if (bind(s, &sin, sizeof sin) < 0) {
-	perror("bind");
+	stderr_perror("bind");
 	exit(1);
     }
     if ((foo = fork()) != 0) {
-	fprintf(stderr, "announce: pid %d running on port %d\n", foo,
+	stderr_log("announce: pid %d running on port %d\n", foo,
 		ntohs((u_short) sin.sin_port));
 	_exit(0);
     } else {
 	setpriority(PRIO_PROCESS, getpid(), 10);
     }
     if (listen(s, 1) < 0) {	/* start listening on port */
-	perror("announce: listen");
+	stderr_perror("announce: listen");
 	_exit(1);
     }
     foo = sizeof sin;
@@ -78,12 +79,12 @@ main(argc, argv)
 				 * msg */
 	ns = accept(s, &sin, &foo);
 	if (ns < 0) {
-	    perror("announce: accept");
+	    stderr_perror("announce: accept");
 	    _exit(1);
 	}
 	host = inet_ntoa(sin.sin_addr);
 	ct = time(0L);
-	fprintf(stderr, "CONNECTION made from %s at %s",
+	stderr_log("CONNECTION made from %s at %s",
 		host, ctime(&ct));
 	write(ns, msg, strlen(msg));
 	sleep(5);

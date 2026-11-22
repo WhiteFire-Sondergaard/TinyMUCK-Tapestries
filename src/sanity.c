@@ -41,6 +41,7 @@
 #undef POINTERS
 
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -81,7 +82,7 @@ SanPrint(dbref player, const char *format, ...)
         fprintf(stdout, "%s\n", buf);
         fflush(stdout);
     } else if (player == AMBIGUOUS) {
-        fprintf(stderr, "%s\n", buf);
+        stderr_log("%s\n", buf);
     } else {
         notify_nolisten(player, buf, 1);
 	if (san_linesprinted++ > 100) {
@@ -1078,13 +1079,12 @@ sanfix(dbref player)
 	    "database is still corrupt.  Please re-run @sanity.", FALSE);
 	}
     } else {
-	fprintf(stderr, "Database repair complete, ");
 	if (!sanity_violated)
-	    fprintf(stderr, "please re-run sanity check.\n");
+	    stderr_log("Database repair complete, please re-run sanity check.\n");
 	else
-	    fprintf(stderr, "however the database is still corrupt.\n"
+	    stderr_log("Database repair complete, however the database is still corrupt.\n"
 	           "Please re-run sanity check for details and fix it by hand.\n");
-	fprintf(stderr, "For details of repairs made, check logs/sanfixed.\n");
+	stderr_log("For details of repairs made, check logs/sanfixed.\n");
     }
     if (sanity_violated) {
 	log2file("logs/sanfixed", "WARNING: The database is still corrupted, please repair by hand");
@@ -1245,7 +1245,7 @@ extract_prop(FILE *f, const char *dir, PropPtr p)
     *ptr++ = '\n';
     *ptr++ = '\0';
     if (fputs(buf, f) == EOF) {
-        fprintf(stderr, "extract_prop(): failed write!\n");
+        stderr_log("extract_prop(): failed write!\n");
         abort();
     }
 }
@@ -1517,6 +1517,5 @@ san_main(void)
     
     printf("Exiting sanity editor...\n\n");
 }
-
 
 

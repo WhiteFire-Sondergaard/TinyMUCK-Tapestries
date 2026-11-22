@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include "stderr_log.h"
 #include <strings.h>
 #include <ctype.h>
 
@@ -332,7 +333,7 @@ process_lines(FILE *infile, FILE *outfile, FILE *htmlfile, int cols)
 		    fclose(docsfile);
 		    buf[strlen(buf) - 1] = '\0';
 		    if (!(docsfile = fopen(buf + 7, "w"))) {
-			fprintf(stderr, "Error: can't write to %s", buf+7);
+			stderr_log("Error: can't write to %s", buf+7);
 			exit(1);
 		    }
 		} else if (!strncmp(buf, "~~section ", 10)) {
@@ -416,22 +417,22 @@ main(int argc, char **argv)
     int cols;
 
     if (argc != 4) {
-	fprintf(stderr, "Usage: %s inputrawfile outputhelpfile outputhtmlfile\n", argv[0]);
+	stderr_log("Usage: %s inputrawfile outputhelpfile outputhtmlfile\n", argv[0]);
 	return 1;
     }
 
     if (!strcmp(argv[1], argv[2])) {
-	fprintf(stderr, "%s: cannot use same file for input rawfile and output helpfile\n");
+	stderr_log("%s: cannot use same file for input rawfile and output helpfile\n");
 	return 1;
     }
 
     if (!strcmp(argv[1], argv[3])) {
-	fprintf(stderr, "%s: cannot use same file for input rawfile and output htmlfile\n");
+	stderr_log("%s: cannot use same file for input rawfile and output htmlfile\n");
 	return 1;
     }
 
     if (!strcmp(argv[3], argv[2])) {
-	fprintf(stderr, "%s: cannot use same file for htmlfile and helpfile\n");
+	stderr_log("%s: cannot use same file for htmlfile and helpfile\n");
 	return 1;
     }
 
@@ -439,18 +440,18 @@ main(int argc, char **argv)
 	infile = stdin;
     } else {
 	if (!(infile = fopen(argv[1], "r"))) {
-	    fprintf(stderr, "%s: cannot read %s\n", argv[0], argv[1]);
+	    stderr_log("%s: cannot read %s\n", argv[0], argv[1]);
 	    return 1;
 	}
     }
 
     if (!(outfile = fopen(argv[2], "w"))) {
-	fprintf(stderr, "%s: cannot write to %s\n", argv[0], argv[2]);
+	stderr_log("%s: cannot write to %s\n", argv[0], argv[2]);
 	return 1;
     }
 
     if (!(htmlfile = fopen(argv[3], "w"))) {
-	fprintf(stderr, "%s: cannot write to %s\n", argv[0], argv[3]);
+	stderr_log("%s: cannot write to %s\n", argv[0], argv[3]);
 	return 1;
     }
 

@@ -1,4 +1,5 @@
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 #include "params.h"
 #include "tune.h"
@@ -227,25 +228,25 @@ main(int argc, char **argv)
     int     i;
 
     if (argc < 3 || argc > 3) {
-        fprintf(stderr, "Usage: %s infile outfile\n", argv[0]);
+        stderr_log("Usage: %s infile outfile\n", argv[0]);
         return;
     }
 
     if (!string_compare(argv[1], argv[2])) {
-        fprintf(stderr, "%s: input and output files can't have same name.\n",
+        stderr_log("%s: input and output files can't have same name.\n",
                 argv[0]);
 	return;
     }
 
     in_filename = (char *)string_dup(argv[1]);
     if ((input_file = fopen(in_filename, "r")) == NULL) {
-        fprintf(stderr, "%s: unable to open input file.\n", argv[0]);
+        stderr_log("%s: unable to open input file.\n", argv[0]);
 	return;
     }
 
     out_filename = (char *)string_dup(argv[2]);
     if ((output_file = fopen(out_filename, "w")) == NULL) {
-        fprintf(stderr, "%s: unable to write to output file.\n", argv[0]);
+        stderr_log("%s: unable to write to output file.\n", argv[0]);
 	return;
     }
 

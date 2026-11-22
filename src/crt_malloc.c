@@ -106,6 +106,7 @@
 /* {{{ #includes							*/
 
 #include "config.h"
+#include "stderr_log.h"
 #include "externs.h"
 #include "db.h"
 
@@ -670,7 +671,7 @@ void* CrT_malloc(
     Header m = (Header) malloc( size + CRT_OVERHEAD_BYTES );
 
     if (!m) {
-        fprintf(stderr, "CrT_malloc(): Out of Memory!\n");
+        stderr_log("CrT_malloc(): Out of Memory!\n");
         abort();
     }
 
@@ -728,7 +729,7 @@ void* CrT_calloc(
     Header m    = (Header) calloc( size+CRT_OVERHEAD_BYTES, 1 );
 
     if (!m) {
-        fprintf(stderr, "CrT_calloc(): Out of Memory!\n");
+        stderr_log("CrT_calloc(): Out of Memory!\n");
         abort();
     }
 
@@ -806,7 +807,7 @@ void* CrT_realloc(
     m        =  (Header) realloc(   m,   size + CRT_OVERHEAD_BYTES  );
 
     if (!m) {
-        fprintf(stderr, "CrT_realloc(): Out of Memory!\n");
+        stderr_log("CrT_realloc(): Out of Memory!\n");
         abort();
     }
 

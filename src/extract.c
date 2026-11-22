@@ -21,6 +21,7 @@
  */
 
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 
 #include "db.h"
@@ -152,11 +153,11 @@ main(int argc, char **argv)
     int     i;
 
     if (argc != 3) {
-	fprintf(stderr, "Must be called in form 'extract <filename> <dbref>'\n");
+	stderr_log("Must be called in form 'extract <filename> <dbref>'\n");
 	exit(1);
     }
     if ((input_file = fopen(argv[1], "r")) == NULL) {
-	fprintf(stderr, "Could not open file '%d'\n", argv[1]);
+	stderr_log("Could not open file '%d'\n", argv[1]);
 	exit(1);
     }
     me = atoi(argv[2]);
@@ -164,7 +165,7 @@ main(int argc, char **argv)
     db_free();
     db_read(input_file);
 
-    fprintf(stderr, "dbtop = %d\n", db_top);
+    stderr_log("dbtop = %d\n", db_top);
 
     printf("MUCK 2.2fb extract for dbref #%d\n", me);
 
@@ -173,7 +174,7 @@ main(int argc, char **argv)
 	    continue;
 
 	if (!(i % 256))
-            fprintf(stderr, "Checking object %d..\n", i);
+            stderr_log("Checking object %d..\n", i);
 	check_common(i);
 	switch (db[i].flags & TYPE_MASK) {
 	    case TYPE_ROOM:
@@ -198,7 +199,7 @@ main(int argc, char **argv)
 	}
     }
     fclose(input_file);
-    fprintf(stderr, "Completed extract normally.\n");
+    stderr_log("Completed extract normally.\n");
 }
 
 /* dummy compiler */

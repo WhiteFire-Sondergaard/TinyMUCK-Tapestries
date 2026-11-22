@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include "stderr_log.h"
 
 unsigned long totunfreed;
 
@@ -138,7 +139,7 @@ main()
 	    kill_alloc(tmp3, filename, line);
 	    store_alloc(tmp2, tmp1, filename, line);
 	} else {
-	    fprintf(stderr, "Error!  Bad input format! line %d.\n", inln);
+	    stderr_log("Error!  Bad input format! line %d.\n", inln);
 	    return;
 	}
     }

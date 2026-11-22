@@ -95,7 +95,7 @@ PROTSRC= boolexp.c case.c compile.c compress.c create.c db.c \
 	p_connects.c p_db.c p_math.c p_misc.c p_props.c p_stack.c p_strings.c \
 	property.c propdirs.c props.c rob.c rwho.c sanity.c set.c signal.c \
 	smatch.c speech.c strftime.c stringutil.c timequeue.c timestamp.c \
-	tune.c unparse.c utils.c wiz.c
+	tune.c unparse.c utils.c wiz.c stderr_log.c
 
 CSRC= ${PROTSRC} \
 	balloc.c \
@@ -115,12 +115,12 @@ COBJ= balloc.o boolexp.o case.o compile.o compress.o create.o db.o \
 	p_connects.o p_db.o p_math.o p_misc.o p_props.o p_stack.o p_strings.o \
 	property.o propdirs.o props.o rob.o rwho.o sanity.o signal.o set.o \
 	smatch.o speech.o strftime.o stringutil.o timequeue.o timestamp.o \
-	tune.o unparse.o utils.o wiz.o
+	tune.o unparse.o utils.o wiz.o stderr_log.o
 
 LOBJ= copyright.o
 MOBJ= olddecomp.o sanity.o reconst.o interface.o resolver.o topwords.o
 EOBJ= oldcompress.o diskprop.o property.o propdirs.o props.o stringutil.o \
-	unparse.o utils.o predicates.o db.o boolexp.o log.o case.o
+	unparse.o utils.o predicates.o db.o boolexp.o log.o case.o stderr_log.o
 
 OBJ= ${COBJ} ${ROBJ} ${LOBJ} ${MOBJ}
 TARGETS= netmuck resolver olddecompress topwords
@@ -130,6 +130,10 @@ TARGETS= netmuck resolver olddecompress topwords
 
 all:    ${TARGETS} 
 
+announce.o ckmymal.o compile.o compress.o crt_malloc.o db.o extract.o game.o \
+help.o interface.o interp.o log.o olddecomp.o prochelp.o props.o reconst.o \
+resolver.o sanity.o stderr_log.o timequeue.o tune.o: ${INCLUDE}/stderr_log.h
+
 netmuck:        ${P} ${COBJ} interface.o ${LOBJ} mkversion.sh
 	sh mkversion.sh
 	${PRE} ${CC} ${CFLAGS} -c version.c
@@ -137,8 +141,8 @@ netmuck:        ${P} ${COBJ} interface.o ${LOBJ} mkversion.sh
 	${PRE} ${CC} ${LDFLAGS} -o netmuck ${COBJ} interface.o version.o \
 	 ${LIBR} ${LOBJ}
 
-resolver:	resolver.o ${LOBJ}
-	${PRE} ${CC} ${LDFLAGS} -o resolver resolver.o ${LIBR} ${LOBJ}
+resolver:	resolver.o stderr_log.o ${LOBJ}
+	${PRE} ${CC} ${LDFLAGS} -o resolver resolver.o stderr_log.o ${LIBR} ${LOBJ}
 
 extract: ${P} extract.o ${EOBJ} ${LOBJ}
 	 ${RM} extract
@@ -148,9 +152,9 @@ topwords: topwords.o hashtab.o
 	${RM} topwords
 	${CC} ${LDFLAGS} -o topwords topwords.o hashtab.o
 
-olddecompress: olddecomp.o oldcompress.o ${LOBJ}
+olddecompress: olddecomp.o oldcompress.o stderr_log.o ${LOBJ}
 	${RM} olddecompress
-	${CC} ${LDFLAGS} -o olddecompress olddecomp.o oldcompress.o ${LOBJ}
+	${CC} ${LDFLAGS} -o olddecompress olddecomp.o oldcompress.o stderr_log.o ${LOBJ}
 
 #############################################################
 # Funky stuff for debugging and coding work.

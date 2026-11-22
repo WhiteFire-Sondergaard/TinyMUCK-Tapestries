@@ -3,6 +3,7 @@
 */
 
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 #include "params.h"
 #include "match.h"
@@ -592,7 +593,7 @@ list_events(dbref player)
             (ptr->uid == player))
 	    notify_nolisten(player, buf, 1);
 	else if (ptr->called_prog == NOTHING)
-	    fprintf(stderr, "Strangeness alert!  @ps produces %s\n",
+	    stderr_log("Strangeness alert!  @ps produces %s\n",
 		buf);
 	ptr = ptr->next;
 	count++;

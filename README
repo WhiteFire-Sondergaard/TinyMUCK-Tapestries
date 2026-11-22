@@ -10,9 +10,12 @@ There is no github Wiki because Tapestries has it's own wiki, see https://www.fu
 
 ./configure is BROKEN. It will ruin your Makefile at the very least. It's not been updated in years. Feel free to fix this. :3
 
-TLS errors in stderr include a local timestamp with UTC offset, descriptor,
-operation and OpenSSL error details. Connection resets and timeouts are omitted
-when they are unambiguous socket errors; disconnects remain in the status log.
+Server and utility stderr messages include a local timestamp with UTC offset.
+TLS errors also include the descriptor, operation and OpenSSL error details.
+Connection resets and timeouts are omitted when they are unambiguous socket
+errors; disconnects remain in the status log.
 Run the TLS error-handling regression tests with `sh tests/run_tls_errors.sh`.
+Run the stderr logging tests with `sh tests/run_stderr_log.sh`.
+Standalone utilities built manually must link `src/stderr_log.c`.
 
 -- WhiteWizard

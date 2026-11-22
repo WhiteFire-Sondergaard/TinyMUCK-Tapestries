@@ -92,6 +92,7 @@
  */
 
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -208,7 +209,7 @@ dump_database_internal(void)
 	db_write(f);
 	fclose(f);
 	if (rename(tmpfile, dumpfile) < 0)
-	    perror(tmpfile);
+	    stderr_perror(tmpfile);
 
 #ifdef DISKBASE
 
@@ -217,23 +218,23 @@ dump_database_internal(void)
 	free((void *)in_filename);
 	in_filename = string_dup(dumpfile);
 	if ((input_file = fopen(in_filename, "r")) == NULL)
-	    perror(dumpfile);
+	    stderr_perror(dumpfile);
 
 #ifdef DELTADUMPS
 	fclose(delta_outfile);
 	if ((delta_outfile = fopen(DELTAFILE_NAME, "w")) == NULL)
-	    perror(DELTAFILE_NAME);
+	    stderr_perror(DELTAFILE_NAME);
 
 	fclose(delta_infile);
 	if ((delta_infile = fopen(DELTAFILE_NAME, "r")) == NULL)
-	    perror(DELTAFILE_NAME);
+	    stderr_perror(DELTAFILE_NAME);
 #endif
 #endif
 
 #endif
 
     } else {
-	perror(tmpfile);
+	stderr_perror(tmpfile);
     }
 
     /* Write out the macros */
@@ -247,9 +248,9 @@ dump_database_internal(void)
 	macrodump(macrotop, f);
 	fclose(f);
 	if (rename(tmpfile, MACRO_FILE) < 0)
-	    perror(tmpfile);
+	    stderr_perror(tmpfile);
     } else {
-	perror(tmpfile);
+	stderr_perror(tmpfile);
     }
 
     if (tp_dbdump_warning)
@@ -267,7 +268,7 @@ panic(const char *message)
     FILE   *f;
 
     log_status("PANIC: %s\n", message);
-    fprintf(stderr, "PANIC: %s\n", message);
+    stderr_log("PANIC: %s\n", message);
 
     /* shut down interface */
     emergency_shutdown();
@@ -275,7 +276,7 @@ panic(const char *message)
     /* dump panic file */
     sprintf(panicfile, "%s.PANIC", dumpfile);
     if ((f = fopen(panicfile, "w")) == NULL) {
-	perror("CANNOT OPEN PANIC FILE, YOU LOSE");
+	stderr_perror("CANNOT OPEN PANIC FILE, YOU LOSE");
 
 #ifdef NOCOREDUMP
 	_exit(135);
@@ -285,11 +286,11 @@ panic(const char *message)
 #endif				/* NOCOREDUMP */
     } else {
 	log_status("DUMPING: %s\n", panicfile);
-	fprintf(stderr, "DUMPING: %s\n", panicfile);
+	stderr_log("DUMPING: %s\n", panicfile);
 	db_write(f);
 	fclose(f);
 	log_status("DUMPING: %s (done)\n", panicfile);
-	fprintf(stderr, "DUMPING: %s (done)\n", panicfile);
+	stderr_log("DUMPING: %s (done)\n", panicfile);
 	(void) unlink(DELTAFILE_NAME);
     }
 
@@ -299,7 +300,7 @@ panic(const char *message)
 	macrodump(macrotop, f);
 	fclose(f);
     } else {
-	perror("CANNOT OPEN MACRO PANIC FILE, YOU LOSE");
+	stderr_perror("CANNOT OPEN MACRO PANIC FILE, YOU LOSE");
 #ifdef NOCOREDUMP
 	_exit(135);
 #else				/* !NOCOREDUMP */
@@ -456,11 +457,11 @@ init_game(const char *infile, const char *outfile)
 
     /* ok, read the db in */
     log_status("LOADING: %s\n", infile);
-    fprintf(stderr, "LOADING: %s\n", infile);
+    stderr_log("LOADING: %s\n", infile);
     if (db_read(input_file) < 0)
 	return -1;
     log_status("LOADING: %s (done)\n", infile);
-    fprintf(stderr, "LOADING: %s (done)\n", infile);
+    stderr_log("LOADING: %s (done)\n", infile);
 
 #ifndef DISKBASE
     /* everything ok */
