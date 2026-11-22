@@ -1972,7 +1972,7 @@ process_input(struct descriptor_data* d)
     } else {
         got = read(d->descriptor, buf, sizeof buf);
         if (got <= 0) {
-            return 0; // OI error, kick them off!
+            return 0; // IO error, kick them off!
         }
     }
     if (!d->raw_input) {
