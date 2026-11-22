@@ -118,6 +118,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <netdb.h>
+#include <time.h>
 
 #include <openssl/ssl.h>
 #include <openssl/err.h>
@@ -159,6 +160,7 @@ struct descriptor_data {
     int     descriptor;
     SSL    *ssl;
     int     ssl_accepted;
+    int     ssl_failed;
     int     connected;
     int     booted;
     dbref   player;
@@ -221,6 +223,10 @@ static int     queue_string(struct descriptor_data *, const char *);
 static int     queue_write(struct descriptor_data *, const char *, int);
 static int     process_output(struct descriptor_data * d);
 static int     process_input(struct descriptor_data * d);
+static void    tls_begin_operation(struct descriptor_data *d, const char *operation);
+static int     tls_operation_error(struct descriptor_data *d, const char *operation,
+                                   int ret, int saved_errno);
+static int     tls_write(struct descriptor_data *d, const char *buf, int len);
 void    announce_connect(dbref);
 static void    announce_disconnect(struct descriptor_data *);
 char   *time_format_1(long);
@@ -861,9 +867,10 @@ static void
 goodbye_user(struct descriptor_data * d)
 {
     if(d->ssl) {
-        SSL_write(d->ssl, "\r\n", 2);
-        SSL_write(d->ssl, tp_leave_mesg, strlen(tp_leave_mesg));
-        SSL_write(d->ssl, "\r\n\r\n", 4);
+        if (d->ssl_accepted && !d->ssl_failed &&
+            tls_write(d, "\r\n", 2) > 0 &&
+            tls_write(d, tp_leave_mesg, strlen(tp_leave_mesg)) > 0)
+            tls_write(d, "\r\n\r\n", 4);
     } else {
         if (write(d->descriptor, "\r\n", 2) < 0) {
             /* Best-effort output while disconnecting; no recovery needed. */
@@ -882,9 +889,10 @@ static void
 idleboot_user(struct descriptor_data * d)
 {
     if(d->ssl) {
-            SSL_write(d->ssl, "\r\n", 2);
-            SSL_write(d->ssl, tp_idle_mesg, strlen(tp_idle_mesg));
-            SSL_write(d->ssl, "\r\n\r\n", 4);
+            if (d->ssl_accepted && !d->ssl_failed &&
+                tls_write(d, "\r\n", 2) > 0 &&
+                tls_write(d, tp_idle_mesg, strlen(tp_idle_mesg)) > 0)
+                tls_write(d, "\r\n\r\n", 4);
     } else {
             if (write(d->descriptor, "\r\n", 2) < 0) {
                 /* Best-effort output before disconnect; no recovery needed. */
@@ -1064,20 +1072,19 @@ shovechars(int portc, int* portv)
 		{
 		    if (FD_ISSET(d->descriptor, &input_set) 
 			|| FD_ISSET(d->descriptor, &output_set)) {
-			int ret = SSL_accept(d->ssl);
+			int ret, saved_errno;
+                        tls_begin_operation(d, "SSL_accept");
+                        errno = 0;
+			ret = SSL_accept(d->ssl);
+                        saved_errno = errno;
 			if (ret == 1)
 			{
 			    // Success!
 			    d->ssl_accepted = TRUE;
 			}
-			else if (ret == 0)
-			{
-			    // Negotiations failed
-			    d->booted = 1;
-			}
 			else
 			{
-			    switch(SSL_get_error(d->ssl, ret))
+			    switch(tls_operation_error(d, "SSL_accept", ret, saved_errno))
 			    {
 			    case SSL_ERROR_WANT_READ:
 			    case SSL_ERROR_WANT_WRITE:
@@ -1099,7 +1106,7 @@ shovechars(int portc, int* portv)
 			    d->booted = 1;
 		        }
 		    }
-		    if (FD_ISSET(d->descriptor, &output_set)) {
+		    if (!d->booted && FD_ISSET(d->descriptor, &output_set)) {
 		        if (!process_output(d)) {
 			    d->booted = 1;
 		        }
@@ -1514,7 +1521,15 @@ closesock(struct descriptor_data *d)
 {
     if (d->ssl != NULL)
     {
-	SSL_shutdown(d->ssl);
+        if (d->ssl_accepted && !d->ssl_failed) {
+            int ret, saved_errno;
+            tls_begin_operation(d, "SSL_shutdown");
+            errno = 0;
+            ret = SSL_shutdown(d->ssl);
+            saved_errno = errno;
+            if (ret < 0)
+                tls_operation_error(d, "SSL_shutdown", ret, saved_errno);
+        }
 	SSL_free(d->ssl);
         close(d->descriptor);
     } else {
@@ -1566,6 +1581,7 @@ initializesock(int s, const char *hostname, SSL *ssl)
     d->ssl = ssl;
     // For non-ssl sockets, set it to true. Otherwise, false.
     d->ssl_accepted = (ssl == NULL);
+    d->ssl_failed = 0;
     d->connected = 0;
     d->booted = 0;
     d->connected_at = current_systime;
@@ -1712,6 +1728,89 @@ queue_string(struct descriptor_data * d, const char *s)
     return queue_write(d, s, strlen(s));
 }
 
+static void
+tls_log_prefix(struct descriptor_data *d, const char *operation)
+{
+    time_t now = time(NULL);
+    struct tm tm;
+    char timestamp[40];
+
+    if (!localtime_r(&now, &tm) ||
+        !strftime(timestamp, sizeof timestamp, "%Y-%m-%dT%H:%M:%S%z", &tm))
+        snprintf(timestamp, sizeof timestamp, "time-unavailable");
+    fprintf(stderr, "%s TLS descriptor=%d operation=%s ",
+            timestamp, d->descriptor, operation);
+}
+
+static void
+tls_log_error_queue(struct descriptor_data *d, const char *operation,
+                    const char *label)
+{
+    unsigned long error;
+    char message[256];
+
+    while ((error = ERR_get_error()) != 0) {
+        ERR_error_string_n(error, message, sizeof message);
+        tls_log_prefix(d, operation);
+        fprintf(stderr, "%s=%s\n", label, message);
+    }
+}
+
+static void
+tls_begin_operation(struct descriptor_data *d, const char *operation)
+{
+    /* Errors from other OpenSSL operations must not affect SSL_get_error. */
+    tls_log_error_queue(d, operation, "pre-existing-openssl-error");
+}
+
+static int
+tls_operation_error(struct descriptor_data *d, const char *operation,
+                    int ret, int saved_errno)
+{
+    int ssl_error = SSL_get_error(d->ssl, ret);
+
+    if (ssl_error == SSL_ERROR_WANT_READ || ssl_error == SSL_ERROR_WANT_WRITE ||
+        ssl_error == SSL_ERROR_ZERO_RETURN)
+        return ssl_error;
+
+    d->ssl_failed = 1;
+    if (ssl_error == SSL_ERROR_SYSCALL &&
+        (saved_errno == ECONNRESET || saved_errno == ETIMEDOUT) &&
+        ERR_peek_error() == 0)
+        return ssl_error;
+
+    tls_log_prefix(d, operation);
+    fprintf(stderr, "ret=%d ssl_error=%d", ret, ssl_error);
+    if (ssl_error == SSL_ERROR_SYSCALL) {
+        fprintf(stderr, " errno=%d", saved_errno);
+        if (saved_errno)
+            fprintf(stderr, " (%s)", strerror(saved_errno));
+        else
+            fprintf(stderr, " (no system error reported)");
+    }
+    fputc('\n', stderr);
+    tls_log_error_queue(d, operation, "openssl-error");
+    return ssl_error;
+}
+
+/* Positive means bytes written, zero means retry, and -1 means disconnect. */
+static int
+tls_write(struct descriptor_data *d, const char *buf, int len)
+{
+    int ret, saved_errno, ssl_error;
+
+    tls_begin_operation(d, "SSL_write");
+    errno = 0;
+    ret = SSL_write(d->ssl, buf, len);
+    saved_errno = errno;
+    if (ret > 0)
+        return ret;
+    ssl_error = tls_operation_error(d, "SSL_write", ret, saved_errno);
+    if (ssl_error == SSL_ERROR_WANT_READ || ssl_error == SSL_ERROR_WANT_WRITE)
+        return 0;
+    return -1;
+}
+
 static int 
 process_output(struct descriptor_data * d)
 {
@@ -1732,21 +1831,13 @@ process_output(struct descriptor_data * d)
     {
         if (d->ssl) 
 	{
-            cnt = SSL_write(d->ssl, cur->start, cur->nchars);
-            if (cnt <= 0)
-	    {
-		switch(SSL_get_error(d->ssl, cnt))
-		{
-		case SSL_ERROR_WANT_READ:
-		case SSL_ERROR_WANT_WRITE:
-		    return 1; // same as EWOULDBLOCK
-		
-		default:
-		    // FUUUUUuuuu!
-		    // Need to close the connection...
-		    return 0;
-	        }
-	    }
+            if (!d->ssl_accepted || d->ssl_failed)
+                return 0;
+            cnt = tls_write(d, cur->start, cur->nchars);
+            if (cnt == 0)
+                return 1;
+            if (cnt < 0)
+                return 0;
 	    
         }
         else
@@ -1861,33 +1952,20 @@ process_input(struct descriptor_data* d)
     char *p, *pend, *q, *qend;
 
     if (d->ssl) {
+        int saved_errno;
+        tls_begin_operation(d, "SSL_read");
+        errno = 0;
         got = SSL_read(d->ssl, buf, sizeof buf);
+        saved_errno = errno;
         if (got <= 0) {
-            int ssl_err = SSL_get_error(d->ssl, got);
+            int ssl_err = tls_operation_error(d, "SSL_read", got, saved_errno);
 
             switch (ssl_err) {
             case SSL_ERROR_WANT_READ:
             case SSL_ERROR_WANT_WRITE:
                 return 1; // same as EWOULDBLOCK
             
-            case SSL_ERROR_ZERO_RETURN:
-                // Clean TLS close_notify from client
-                return 0;
-
-            case SSL_ERROR_SYSCALL:
-                if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
-                    return 1;
-                }
-                fprintf(stderr, "SSL_read syscall error: %s\n", strerror(errno));
-                return 0;  
-
             default:
-                // FUUUUUuuuu!
-                // Need to close the connection...
-                fprintf(stderr, "SSL_read fail: get_error=%d errno=%d err=%s\n",
-                        ssl_err, errno,
-                        ERR_error_string(ERR_get_error(), NULL));
-
                 return 0;
             }
         }
@@ -2249,8 +2327,9 @@ close_sockets(const char *msg)
     for (d = descriptor_list; d; d = dnext) {
         dnext = d->next;
         if (d->ssl) {
-            SSL_write(d->ssl, msg, strlen(msg));
-            SSL_write(d->ssl, shutdown_message, strlen(shutdown_message));
+            if (d->ssl_accepted && !d->ssl_failed &&
+                tls_write(d, msg, strlen(msg)) > 0)
+                tls_write(d, shutdown_message, strlen(shutdown_message));
         } else {
             if (write(d->descriptor, msg, strlen(msg)) < 0) {
                 /* Best-effort output immediately before closing the socket. */
