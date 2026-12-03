@@ -44,7 +44,8 @@ WIZARD_PASSWORD = "potrzebie"
 
 HERE = os.path.dirname(os.path.abspath(__file__))  # Path to this file, in the top of e2e
 SRC = os.path.dirname(os.path.dirname(HERE))
-NETMUCK = os.path.join(SRC, "netmuck")
+# Override with NETMUCK=/path/to/netmuck, e.g. to test the ASan build.
+NETMUCK = os.environ.get("NETMUCK", os.path.join(SRC, "netmuck"))
 FIXTURES = os.path.join(HERE, "fixtures")
 
 
@@ -60,6 +61,7 @@ class Server:
         self.fixture = fixture
         self.clients = []
         self.proc = None
+        self.asan_reported = False
         self.tempdir = tempfile.mkdtemp(prefix="netmuck-e2e-")
 
         self.stdout_fh = None
@@ -171,6 +173,15 @@ class Server:
             c.sock.close()
         self.clients = []
 
+        # With an ASan build, a memory error kills the server and writes a
+        # report to stderr. Fail here so the report is shown, rather than
+        # surfacing later as a timeout or being deleted by cleanup(). Report it
+        # only once: the logs persist across restarts and repeated stop() calls.
+        logs = self.logs()
+        if "ERROR: AddressSanitizer" in logs and not self.asan_reported:
+            self.asan_reported = True
+            raise AssertionError("AddressSanitizer reported an error\n" + logs)
+
     def restart(self):
         """Restart the server process, loading the database it last saved."""
         self.stop()
@@ -183,12 +194,14 @@ class Server:
 
     def cleanup(self):
         """Clean up the server process and temporary files. This should be called after tests are done."""
-        self.stop()
-        for fh in (self.stderr_fh, self.stdout_fh):
-            if fh:
-                fh.close()
-        if self.tempdir and os.path.exists(self.tempdir):
-            shutil.rmtree(self.tempdir)
+        try:
+            self.stop()
+        finally:
+            for fh in (self.stderr_fh, self.stdout_fh):
+                if fh:
+                    fh.close()
+            if self.tempdir and os.path.exists(self.tempdir):
+                shutil.rmtree(self.tempdir)
 
     def client(self):
         """Connect a new client to this server.

@@ -197,12 +197,32 @@ lint:
 # Tests.
 #
 
-.PHONY: test test-e2e
+.PHONY: test test-e2e test-e2e-asan netmuck-asan
 
-test: test-e2e
+test: test-e2e-asan
 
 test-e2e: netmuck
 	cd test/e2e && python3 -m unittest discover
+
+# e2e with AddressSanitizer. We will build in a separate directory to avoid
+# mixing ASan and normal objects.
+E2E_ASAN_DIR=test/e2e/build-asan
+
+# Make a copy of the sources into the ASan build directory.
+# Preserve timestamps so only modified files get recompiled.
+netmuck-asan:
+	mkdir -p ${E2E_ASAN_DIR}
+	cp -p *.c Makefile mkversion.sh ${E2E_ASAN_DIR}/
+	$(MAKE) -C ${E2E_ASAN_DIR} ROOT=$(CURDIR)/.. \
+		OPTIM="-O1 -g -fsanitize=address -fno-omit-frame-pointer" \
+		LDFLAGS="-m32 -fsanitize=address" netmuck
+
+# detect_leaks=0 is because netmuck currently leaks memory on exit.
+test-e2e-asan: netmuck-asan
+	cd test/e2e && \
+		NETMUCK=$(CURDIR)/${E2E_ASAN_DIR}/netmuck \
+		ASAN_OPTIONS=detect_leaks=0 \
+		python3 -m unittest discover
 
 ########################################################
 # Cleanup stuff.
@@ -210,6 +230,7 @@ test-e2e: netmuck
 
 clean:
 	${RM} ${OBJ} core version.o ${LOBJ} ${SOBJ} resolver.o
+	${RM} -r ${E2E_ASAN_DIR}
 
 cleaner: clean
 	${RM} Makefile config.status ${INCLUDE}/autoconf.h ${TARGETS}
