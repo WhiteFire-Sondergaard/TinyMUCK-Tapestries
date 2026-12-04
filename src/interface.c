@@ -1516,6 +1516,14 @@ closesock(struct descriptor_data* d)
     }
 }
 
+/*
+ * Log out a player, triggering callbacks, and clean up associated resources.
+ *
+ * @param d The descriptor representing the socket to close.
+ *
+ * This duplicates a lot of the logic in close_sockets(), which is used during
+ * server shutdown.
+ */
 static void
 shutdownsock(struct descriptor_data* d)
 {
@@ -2288,6 +2296,16 @@ void boot_player_off(dbref player)
     }
 }
 
+/*
+ * Close active sockets and clean up associated resources on server shutdown.
+ *
+ * @param msg The message to send to each connected client before closing the
+ * socket.
+ *
+ * This duplicates a lot of the logic from shutdownsock(). The main difference
+ * is this does not call log_status() or announce_disconnect(), which would
+ * send disconnect messages to other players, trigger MPI events, etc.
+ */
 void close_sockets(const char* msg)
 {
     struct descriptor_data *d, *dnext;
@@ -2310,6 +2328,11 @@ void close_sockets(const char* msg)
             }
         }
         closesock(d);
+        forget_descriptor(d);
+        if (d->connected) {
+            /* Normally handled by announce_disconnect() */
+            forget_player_descr(d->player, d->descriptor);
+        }
         clearstrings(d); /* added to clean up */
         freeqs(d);
         *d->prev = d->next;
