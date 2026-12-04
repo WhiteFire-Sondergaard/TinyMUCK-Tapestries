@@ -1,5 +1,5 @@
 ***Foxen5 TinyMUCK DUMP Format***
-2
+3
 1
 0
 #0
@@ -21,7 +21,7 @@ Limbo
 Wizard
 0
 -1
--1
+2
 19
 0
 0
@@ -33,4 +33,20 @@ Wizard
 -1
 100
 $2a$04$xu7lRosBKtcrhkIWWQRQ4OrwmhtesIHGwGfTjtpQR0B3xrfTibclq
+#2
+TestHarness
+0
+-1
+-1
+19
+0
+0
+0
+0
+*Props*
+*End*
+0
+-1
+0
+$2a$04$3M0/DeXafs622433n8ejX.45fpCoqXNFQG1kaRpX4XFz4lHhNmxL.
 ***END OF DUMP***

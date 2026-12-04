@@ -38,9 +38,16 @@ import subprocess
 import time
 import uuid
 
-# These are baked into base.db
+# These are baked into base.db. Their bcrypt hashes use cost 4, the minimum
+# bcrypt allows, so each login takes ~1ms instead of ~300ms at the server's
+# default of 12. Players created by tests (@pcreate) still get cost 12.
 WIZARD_USERNAME = "Wizard"
 WIZARD_PASSWORD = "potrzebie"
+
+# A second wizard (#2) reserved for Server.stop(), so tests are free to change
+# Wizard. Tests should not use or modify it.
+TESTHARNESS_USERNAME = "TestHarness"
+TESTHARNESS_PASSWORD = "teardown"
 
 HERE = os.path.dirname(os.path.abspath(__file__))  # Path to this file, in the top of e2e
 SRC = os.path.dirname(os.path.dirname(HERE))
@@ -155,32 +162,61 @@ class Server:
                 time.sleep(0.05)
 
     def stop(self, timeout=5.0):
-        """Stop the server process and close all clients.
+        """Shut the server down cleanly and close all clients.
+
+        Logs in as TestHarness and runs @shutdown, so the server leaves through
+        its normal exit path. That is the only path on which LeakSanitizer
+        checks for leaks, and it exercises the shutdown code (dump,
+        close_sockets, ...) in every test. SIGTERM can't be used for this: it
+        goes to bailout()/panic(), which exit without a leak check.
+
+        If the server has already exited (e.g. the test ran @shutdown), only
+        the checks below are done.
 
         Args:
-            timeout: Seconds to wait for a graceful exit before killing the
-            process.
+            timeout: Seconds to wait for the server to exit after @shutdown,
+            and again after SIGTERM, before killing it.
+
+        Raises:
+            AssertionError: If ASan or LeakSanitizer reported an error, or if
+                the clean shutdown failed (the server is then killed, so it
+                never outlives the test).
         """
 
+        problem = None
         if self.proc and self.proc.poll() is None:  # because it may not have actually started
-            self.proc.terminate()
             try:
-                self.proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait()
+                c = self.login(TESTHARNESS_USERNAME, TESTHARNESS_PASSWORD)
+                c.send("@shutdown")
+                c.expect("Going down - Bye")
+                code = self.proc.wait(timeout=timeout)
+                if code != 0:
+                    problem = f"Server exited with code {code} after @shutdown"
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
+                problem = f"Clean shutdown via {TESTHARNESS_USERNAME} failed: {e}"
+                self.proc.terminate()
+                try:
+                    self.proc.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+                    self.proc.wait()
         for c in self.clients:
             c.sock.close()
         self.clients = []
 
         # With an ASan build, a memory error kills the server and writes a
-        # report to stderr. Fail here so the report is shown, rather than
-        # surfacing later as a timeout or being deleted by cleanup(). Report it
-        # only once: the logs persist across restarts and repeated stop() calls.
+        # report to stderr, and a clean exit with leaks writes a LeakSanitizer
+        # report. Fail here so the report is shown, rather than surfacing later
+        # as a timeout or being deleted by cleanup(). Report it only once: the
+        # logs persist across restarts and repeated stop() calls. This comes
+        # first because a sanitizer report also makes the exit code non-zero.
         logs = self.logs()
-        if "ERROR: AddressSanitizer" in logs and not self.asan_reported:
-            self.asan_reported = True
-            raise AssertionError("AddressSanitizer reported an error\n" + logs)
+        for tool in ("AddressSanitizer", "LeakSanitizer"):
+            if f"ERROR: {tool}" in logs and not self.asan_reported:
+                self.asan_reported = True
+                raise AssertionError(f"{tool} reported an error\n" + logs)
+        if problem:
+            raise AssertionError(problem + "\n" + logs)
 
     def restart(self):
         """Restart the server process, loading the database it last saved."""
