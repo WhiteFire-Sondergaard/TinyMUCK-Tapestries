@@ -217,11 +217,9 @@ netmuck-asan:
 		OPTIM="-O1 -g -fsanitize=address -fno-omit-frame-pointer" \
 		LDFLAGS="-m32 -fsanitize=address" netmuck
 
-# detect_leaks=0 is because netmuck currently leaks memory on exit.
 test-e2e-asan: netmuck-asan
 	cd test/e2e && \
 		NETMUCK=$(CURDIR)/${E2E_ASAN_DIR}/netmuck \
-		ASAN_OPTIONS=detect_leaks=0 \
 		python3 -m unittest discover
 
 ########################################################

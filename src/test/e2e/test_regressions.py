@@ -28,3 +28,12 @@ class TestRegressions(unittest.TestCase):
         wiz.send("@shutdown")
         wiz.expect("Going down - Bye")
         self.assertEqual(self.server.proc.wait(5), 0)
+
+    def test_leaked_ip_addresses(self):
+        """
+        Previously, shutdownsock() failed to free d->ip_address
+        """
+        wiz = self.server.login()
+        wiz.send("QUIT")  # The failure to free() occurs here
+        wiz.expect("Come back later!")
+        self.server.stop()  # Ensure failure is reported in this test instead of cleanup

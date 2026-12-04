@@ -1550,6 +1550,9 @@ shutdownsock(struct descriptor_data* d)
     if (d->hostname) {
         free((void*)d->hostname);
     }
+    if (d->ip_address) {
+        free((void*)d->ip_address);
+    }
     if (d->username) {
         free((void*)d->username);
     }
