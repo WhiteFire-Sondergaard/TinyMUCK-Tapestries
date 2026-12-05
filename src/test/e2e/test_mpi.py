@@ -180,3 +180,49 @@ class TestMPI(unittest.TestCase):
             have = self.mpi("{commas:a{nl}b{nl}c, and ,{left:v,40,v},x}")
             want = "(@Desc) {COMMAS}: Variable name too long."
             self.assertEqual(have, want)
+
+    def test_bug_SB009_mpi_commas_overflow(self):
+        """
+        {commas} did not check the output buffer length when appending multiple items.
+        """
+        # First, let's test the single-argument form where it just takes a list
+        # and joins it with " and ", and ", ". We'll generate a 3-item list so
+        # it can use both separators, which will be 2048L + 1024C + 1016R + 5and
+        # + 2comma + 1null = 4096 bytes.
+        have = self.mpi("{commas:{left:L,2048,L}{nl}{left:C,1024,C}{nl}{left:R,1016,R}}")
+        want = "L" * 2048 + ", " + "C" * 1024 + " and " + "R" * 1016
+        self.assertEqual(have, want)
+
+        # Now let's check that it fails when the total length exceeds the buffer.
+        have = self.mpi("{commas:{left:L,2048,L}{nl}{left:C,1024,C}{nl}{left:R,1017,R}}")
+        want = "(@Desc) {COMMAS}: Max string length exceeded."
+        self.assertEqual(have, want)
+
+        # Next, let's test the two-argument form where it uses a specified
+        # separator. This should generate 2000 Ls, 2000 Rs, and then join them
+        # with 95 Cs, total length = 2000 + 2000 + 95 = 4095, which should just
+        # fit in the buffer (with null terminator)
+        have = self.mpi("{commas:{left:L,2000,L}{nl}{left:R,2000,R},{left:C,95,C}}")
+        want = "L" * 2000 + "C" * 95 + "R" * 2000
+        self.assertEqual(have, want)
+
+        # Now let's check that it prints an error by adding one more C.
+        have = self.mpi("{commas:{left:L,2000,L}{nl}{left:R,2000,R},{left:C,96,C}}")
+        want = "(@Desc) {COMMAS}: Max string length exceeded."
+        self.assertEqual(have, want)
+
+        # Finally: let's overflow at the point where the separator is added
+        # between items. First we'll do it on the ", ". That needs 4 items, so a
+        # ", " follows the second one (with 3 items, it would be " and "). We
+        # use the 4-argument form so the list input stays tiny while each
+        # item expands to 2046 Xs: 2046X + 2comma + 2046X = 4094, so the next
+        # ", " would need bytes 4094-4096 (one past the end).
+        have = self.mpi("{commas:a{nl}b{nl}c{nl}d, and ,v,{left:X,2046,X}}")
+        want = "(@Desc) {COMMAS}: Max string length exceeded."
+        self.assertEqual(have, want)
+
+        # Then on the " and ": 2048L + 2comma + 2041C = 4091, so " and " would
+        # need bytes 4091-4096 (one past the end).
+        have = self.mpi("{commas:{left:L,2048,L}{nl}{left:C,2041,C}{nl}R}")
+        want = "(@Desc) {COMMAS}: Max string length exceeded."
+        self.assertEqual(have, want)

@@ -1748,24 +1748,21 @@ mfn_commas(MFUNARGS)
             ptr = MesgParse(argv[3], buf2);
             CHECKRETURN(ptr, "COMMAS", "arg 3");
         }
-        strcat(buf, ptr);
-        // How many items are remaining?
-        switch (count - i) {
-        case 0:
-            // No items remaining, we're done.
-            if (argc > 2) {
-                free_top_mvar();
-            }
-            return buf;
+
+        // Append the current item to the buffer
+        if (!buf_append(buf, ptr, BUFFER_LEN)) {
+            ABORT_MPI("COMMAS", "Max string length exceeded.");
+        }
+
+        if (i == count) {
+            // No items remaining. Break here so we don't append a separator.
             break;
-        case 1:
-            // One item remaining, so use the final separator
-            strcat(buf, argv[1]);
-            break;
-        default:
-            // Multiple items remaining, so use ", "
-            strcat(buf, ", ");
-            break;
+        }
+
+        // Use the final separator before the last item, otherwise ", "
+        const char* sep = (i == count - 1) ? argv[1] : ", ";
+        if (!buf_append(buf, sep, BUFFER_LEN)) {
+            ABORT_MPI("COMMAS", "Max string length exceeded.");
         }
     }
     if (argc > 2) {
