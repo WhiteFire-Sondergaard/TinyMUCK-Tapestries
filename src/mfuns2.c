@@ -776,6 +776,7 @@ mfn_filter(MFUNARGS)
     char* sepbuf = argv[4];
     int seplen, v;
 
+    // Eval the first argument to get the variable name
     ptr = MesgParse(argv[0], argv[0]);
     CHECKRETURN(ptr, "FILTER", "arg 1");
     *tmp = 0; // Uninitialized tmp FTL
@@ -787,9 +788,11 @@ mfn_filter(MFUNARGS)
         ABORT_MPI("FILTER", "Too many variables already defined.");
     }
 
+    // Eval the second argument to get the list to filter
     dptr = MesgParse(argv[1], argv[1]);
     CHECKRETURN(dptr, "FILTER", "arg 2");
     if (argc > 3) {
+        // Eval the fourth argument to get the input separator string
         ptr = MesgParse(sepin, sepin);
         CHECKRETURN(ptr, "FILTER", "arg 4");
         if (!*ptr) {
@@ -799,28 +802,43 @@ mfn_filter(MFUNARGS)
         strcpy(sepin, "\r");
     }
     if (argc > 4) {
+        // Eval the fifth argument to get the output separator string
         ptr = MesgParse(sepbuf, sepbuf);
         CHECKRETURN(ptr, "FILTER", "arg 5");
     } else {
+        // Default to the input separator
         strcpy(sepbuf, sepin);
     }
     seplen = strlen(sepin);
     *buf = '\0';
     ptr = dptr;
+    // Iterate over each segment in the input list and apply the filter.
     while (*ptr) {
+        // ptr => start of the current segment
         for (ptr2 = ptr; *ptr2 && strncmp(ptr2, sepin, seplen); ptr2++)
             ;
+        // ptr2 => start of separator, or null terminator at end of string
         if (*ptr2) {
+            // If we found a separator, null-terminate the current segment.
             *ptr2 = '\0';
+            // And move ptr2 past the separator.
             ptr2 += seplen;
         }
+        // tmp is the storage backing the variable passed to the filter
+        // expression, so copying the segment here sets the variable the
+        // expression reads.
         strcpy(tmp, ptr);
+        // Eval the filter expression with the current segment in tmp.
         dptr = MesgParse(argv[2], buf2);
         CHECKRETURN(dptr, "FILTER", "arg 3");
         if (truestr(buf2)) {
+            // Current segment passed the filter, include it in the output.
+
+            // Append the separator if this is not the first item.
             if (*buf) {
                 strcat(buf, sepbuf);
             }
+            // Then append the item.
             strcat(buf, ptr);
         }
         ptr = ptr2;
