@@ -836,10 +836,14 @@ mfn_filter(MFUNARGS)
 
             // Append the separator if this is not the first item.
             if (*buf) {
-                strcat(buf, sepbuf);
+                if (!buf_append(buf, sepbuf, BUFFER_LEN)) {
+                    ABORT_MPI("FILTER", "Max string length exceeded.");
+                }
             }
             // Then append the item.
-            strcat(buf, ptr);
+            if (!buf_append(buf, ptr, BUFFER_LEN)) {
+                ABORT_MPI("FILTER", "Max string length exceeded.");
+            }
         }
         ptr = ptr2;
         if (!(--iter_limit)) {

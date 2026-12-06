@@ -141,6 +141,30 @@ class TestMPI(unittest.TestCase):
             want = "(@Desc) {FILTER}: Can't use Null seperator string"
             self.assertEqual(have, want)
 
+    def test_bug_SB007_mpi_filter_separator_overflow(self):
+        """
+        {filter} did not check the output buffer length when appending items
+        with separators. If the output separator was longer than the input
+        separator, it could overflow the output buffer.
+
+        {filter:variable,list,expression,input_separator,output_separator}
+        """
+        # First we'll test the case where it just barely fits: 3(items) +
+        # 2*2046(sep) + 1(null) = 4096
+        have = self.mpi("{filter:v,a;b;c,1,;,{left:.,2046,.}}")
+        want = "a" + "." * 2046 + "b" + "." * 2046 + "c"
+        self.assertEqual(have, want)
+
+        # Now we'll make the last item longer so it overflows the buffer.
+        have = self.mpi("{filter:v,a;b;cc,1,;,{left:.,2046,.}}")
+        want = "(@Desc) {FILTER}: Max string length exceeded."
+        self.assertEqual(have, want)
+
+        # Next we'll try having the separator be the part that overflows.
+        have = self.mpi("{filter:v,a;b;c,1,;,{left:.,2047,.}}")
+        want = "(@Desc) {FILTER}: Max string length exceeded."
+        self.assertEqual(have, want)
+
     def test_commas(self):
         """Test MPI {commas} / mfn_commas()"""
 
