@@ -28,6 +28,119 @@ class TestMPI(unittest.TestCase):
         self.assertEqual(client.eval(f"@desc me = {expr}"), "Description set.")
         return client.eval("look me")
 
+    def test_filter(self):
+        """Test MPI {filter} / mfn_filter()"""
+
+        #
+        # {filter:variable,list,expression}
+        #
+
+        with self.subTest("Take everything"):
+            have = self.mpi("{filter:v,a{nl}b{nl}c,1}")
+            want = "a\r\nb\r\nc"
+            self.assertEqual(have, want)
+
+        with self.subTest("Take nothing"):
+            have = self.mpi("{filter:v,a{nl}b{nl}c,0}")
+            want = ""
+            self.assertEqual(have, want)
+
+        with self.subTest('Take only items containing the letter "b"'):
+            have = self.mpi("{filter:v,a{nl}b{nl}c{nl}apple{nl}banana{nl}cobbler,{instr:{v:v},b}}")
+            want = "b\r\nbanana\r\ncobbler"
+            self.assertEqual(have, want)
+
+        with self.subTest('The expression is tested for truth: "0" is false'):
+            have = self.mpi("{filter:v,0{nl}1{nl}2,{v:v}}")
+            want = "1\r\n2"
+            self.assertEqual(have, want)
+
+        with self.subTest("An empty list gives empty output"):
+            have = self.mpi("{filter:v,,1}")
+            want = ""
+            self.assertEqual(have, want)
+
+        #
+        # {filter:variable,list,expression,input_separator}
+        #
+
+        with self.subTest("Take everything with a custom input separator"):
+            have = self.mpi("{filter:v,a;b;c,1,;}")
+            want = "a;b;c"
+            self.assertEqual(have, want)
+
+        with self.subTest('Take only items containing the letter "b" with a custom input separator'):
+            have = self.mpi("{filter:v,a;b;c;apple;banana;cobbler,{instr:{v:v},b},;}")
+            want = "b;banana;cobbler"
+            self.assertEqual(have, want)
+
+        #
+        # {filter:variable,list,expression,input_separator,output_separator}
+        #
+
+        with self.subTest("Take everything with a custom input and output separator"):
+            have = self.mpi("{filter:v,a;b;c,1,;,|}")
+            want = "a|b|c"
+            self.assertEqual(have, want)
+
+        with self.subTest('Take only items containing the letter "b" with a custom input and output separator'):
+            have = self.mpi("{filter:v,a;b;c;apple;banana;cobbler,{instr:{v:v},b},;,|}")
+            want = "b|banana|cobbler"
+            self.assertEqual(have, want)
+
+        with self.subTest("An explicitly empty output separator is used, not replaced by the input separator"):
+            have = self.mpi("{filter:v,a;b;c,1,;,}")
+            want = "abc"
+            self.assertEqual(have, want)
+
+        #
+        # Multi-character separators
+        #
+
+        with self.subTest("The input separator can be more than one character"):
+            have = self.mpi("{filter:v,a::b::c,1,::,|}")
+            want = "a|b|c"
+            self.assertEqual(have, want)
+
+        with self.subTest("A partial separator match stays part of the item"):
+            have = self.mpi("{filter:v,a:b::c,1,::,|}")
+            want = "a:b|c"
+            self.assertEqual(have, want)
+
+        #
+        # Empty items. {filter} handles these in a goofy, inconsistent way. Pin
+        # down the current behaviour.
+        #
+
+        with self.subTest("A leading empty item is dropped: no separator is written while the output is empty"):
+            have = self.mpi("{filter:v,;a;b,1,;,|}")
+            want = "a|b"
+            self.assertEqual(have, want)
+
+        with self.subTest("A middle empty item is kept"):
+            have = self.mpi("{filter:v,a;;b,1,;,|}")
+            want = "a||b"
+            self.assertEqual(have, want)
+
+        with self.subTest("A trailing separator does not add an empty item"):
+            have = self.mpi("{filter:v,a;b;,1,;,|}")
+            want = "a|b"
+            self.assertEqual(have, want)
+
+        #
+        # Errors
+        #
+
+        with self.subTest("Too few arguments"):
+            have = self.mpi("{filter:v,a}")
+            want = "(@Desc) {FILTER}: Too few arguments"
+            self.assertEqual(have, want)
+
+        with self.subTest('An empty input separator (the server misspells "separator")'):
+            have = self.mpi("{filter:v,a;b;c,1,,|}")
+            want = "(@Desc) {FILTER}: Can't use Null seperator string"
+            self.assertEqual(have, want)
+
     def test_commas(self):
         """Test MPI {commas} / mfn_commas()"""
 
