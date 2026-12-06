@@ -1717,6 +1717,7 @@ mfn_commas(MFUNARGS)
     }
 
     if (argc > 1) {
+        // A final separator is provided as the second argument
         ptr = MesgParse(argv[1], argv[1]);
         CHECKRETURN(ptr, "COMMAS", "arg 2");
     } else {
@@ -1724,6 +1725,7 @@ mfn_commas(MFUNARGS)
     }
 
     if (argc > 2) {
+        // A variable and expression are provided to map items
         ptr = MesgParse(argv[2], buf2);
         CHECKRETURN(ptr, "COMMAS", "arg 3");
         *tmp = 0; // Uninitialized tmp FTL
@@ -1737,25 +1739,31 @@ mfn_commas(MFUNARGS)
     }
 
     *buf = '\0';
+    // Iterate over each item in the input list
     for (i = 1; i <= count; i++) {
         ptr = getlitem(buf2, argv[0], "\r", i);
         if (argc > 2) {
+            // Map the current item using the provided variable and expression
             strcpy(tmp, ptr);
             ptr = MesgParse(argv[3], buf2);
             CHECKRETURN(ptr, "COMMAS", "arg 3");
         }
         strcat(buf, ptr);
+        // How many items are remaining?
         switch (count - i) {
         case 0:
+            // No items remaining, we're done.
             if (argc > 2) {
                 free_top_mvar();
             }
             return buf;
             break;
         case 1:
+            // One item remaining, so use the final separator
             strcat(buf, argv[1]);
             break;
         default:
+            // Multiple items remaining, so use ", "
             strcat(buf, ", ");
             break;
         }
