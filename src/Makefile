@@ -209,7 +209,11 @@ UNIT_CFLAGS= -m32 -std=gnu17 -g -O1 -Wall ${DEFS} -I${INCLUDE} \
 	-fsanitize=address,undefined -fno-sanitize-recover=all \
 	-fno-omit-frame-pointer
 UNIT_COMMON= ${UNIT_DIR}/stubs.c ${UNIT_DIR}/unit.h $(wildcard ${INCLUDE}/*.h)
-UNIT_TESTS=
+UNIT_TESTS= ${UNIT_DIR}/test_stringutil
+
+${UNIT_DIR}/test_stringutil: ${UNIT_DIR}/test_stringutil.c stringutil.c ${UNIT_COMMON}
+	${CC} ${UNIT_CFLAGS} -o $@ ${UNIT_DIR}/test_stringutil.c stringutil.c \
+		${UNIT_DIR}/stubs.c -lcmocka
 
 test-unit: ${UNIT_TESTS}
 	@set -e; for t in ${UNIT_TESTS}; do ./$$t; done

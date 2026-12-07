@@ -765,3 +765,27 @@ const char* unmangle(dbref player, const char* s)
 
         return buf;
     }
+
+    /*
+     * Helper to append a string to a buffer.
+     *
+     * Appends are all-or-nothing: if the string would overflow the buffer, nothing
+     * is appended.
+     *
+     * @param buf The buffer to append to.
+     * @param str The null-terminated string to append.
+     * @param buf_size The total size of the buffer.
+     * @return 1 if the append was successful, 0 if it would overflow the buffer.
+     */
+    int
+    buf_append(char* buf, const char* str, const size_t buf_size)
+    {
+        const size_t buf_len = strlen(buf);
+        const size_t str_len = strlen(str);
+
+        if (buf_len + str_len >= buf_size) {
+            return 0;
+        }
+        strcat(buf, str);
+        return 1;
+    }

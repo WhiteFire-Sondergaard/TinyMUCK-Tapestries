@@ -19,3 +19,37 @@
 
 /* db.c */
 struct object* db = NULL;
+
+/* stringutil.c dependencies */
+const char*
+envpropstr(dbref* where, const char* propname)
+{
+    (void)where;
+    (void)propname;
+    fail_msg("unexpected call to stub envpropstr()");
+    return NULL;
+}
+
+int genderof(dbref player)
+{
+    (void)player;
+    fail_msg("unexpected call to stub genderof()");
+    return 0;
+}
+
+const char*
+get_property_class(dbref player, const char* type)
+{
+    (void)player;
+    (void)type;
+    fail_msg("unexpected call to stub get_property_class()");
+    return NULL;
+}
+
+const char*
+uncompress(const char* s)
+{
+    (void)s;
+    fail_msg("unexpected call to stub uncompress()");
+    return NULL;
+}
