@@ -534,3 +534,88 @@ class TestMPI(unittest.TestCase):
         have = self.mpi("{mklist:{left:x,4095,x},}")
         want = "(@Desc) {MKLIST}: Max string length exceeded."
         self.assertEqual(have, want)
+
+    def test_subst(self):
+        """Test MPI {subst} / mfn_subst() / string_substitute()
+
+        Characterization tests: these record what the server does today.
+
+        {subst:string,old,new}
+        """
+
+        with self.subTest("Replace every occurrence"):
+            have = self.mpi("{subst:hello world,o,0}")
+            want = "hell0 w0rld"
+            self.assertEqual(have, want)
+
+        with self.subTest("Multi-character search text"):
+            have = self.mpi("{subst:one two one,one,1}")
+            want = "1 two 1"
+            self.assertEqual(have, want)
+
+        with self.subTest("The search text is case sensitive"):
+            have = self.mpi("{subst:Hello,h,j}")
+            want = "Hello"
+            self.assertEqual(have, want)
+
+        with self.subTest("An empty replacement deletes the matches"):
+            have = self.mpi("{subst:hello,l,}")
+            want = "heo"
+            self.assertEqual(have, want)
+
+        with self.subTest("An empty search text changes nothing"):
+            have = self.mpi("{subst:hello,,X}")
+            want = "hello"
+            self.assertEqual(have, want)
+
+        with self.subTest("An empty string stays empty"):
+            have = self.mpi("{subst:,a,b}")
+            want = ""
+            self.assertEqual(have, want)
+
+        with self.subTest("Search text longer than the string never matches"):
+            have = self.mpi("{subst:abc,abcd,X}")
+            want = "abc"
+            self.assertEqual(have, want)
+
+        with self.subTest("No match leaves the string alone"):
+            have = self.mpi("{subst:abc,z,X}")
+            want = "abc"
+            self.assertEqual(have, want)
+
+        with self.subTest("Matches are taken left to right and don't overlap"):
+            have = self.mpi("{subst:aaa,aa,b}")
+            want = "ba"
+            self.assertEqual(have, want)
+
+        with self.subTest("Replaced text is not scanned again"):
+            have = self.mpi("{subst:abab,ab,ba}")
+            want = "baba"
+            self.assertEqual(have, want)
+
+        with self.subTest("The replacement may contain the search text"):
+            have = self.mpi("{subst:aaaa,a,aa}")
+            want = "a" * 8
+            self.assertEqual(have, want)
+
+        with self.subTest("Too few arguments"):
+            have = self.mpi("{subst:abc,b}")
+            want = "(@Desc) {SUBST}: Too few arguments"
+            self.assertEqual(have, want)
+
+        with self.subTest("Too many arguments"):
+            have = self.mpi("{subst:abc,b,c,d}")
+            want = "(@Desc) {SUBST}: Too many arguments"
+            self.assertEqual(have, want)
+
+        # The replacement copy stops at 4094 characters: the output buffer
+        # holds 4096 bytes, and the check keeps two spare.
+        with self.subTest("A replacement that outgrows the buffer is cut off"):
+            have = self.mpi("{subst:{left:x,4000,x},x,yy}")
+            want = "y" * 4094
+            self.assertEqual(have, want)
+
+        with self.subTest("Cut off, even when the input is as long as it can be"):
+            have = self.mpi("{subst:{left:x,4095,x},x,yy}")
+            want = "y" * 4094
+            self.assertEqual(have, want)
