@@ -197,9 +197,22 @@ lint:
 # Tests.
 #
 
-.PHONY: test test-e2e test-e2e-asan netmuck-asan
+.PHONY: test test-unit test-e2e test-e2e-asan netmuck-asan
 
-test: test-e2e-asan
+test: test-unit test-e2e-asan
+
+# Unit tests (cmocka; needs libcmocka-dev:i386). Each test binary links one
+# source file under test plus test/unit/stubs.c, built with ASan/UBSan.
+UNIT_DIR=test/unit
+UNIT_CFLAGS= -m32 -std=gnu17 -g -O1 -Wall ${DEFS} -I${INCLUDE} \
+	-Wno-error=implicit-function-declaration \
+	-fsanitize=address,undefined -fno-sanitize-recover=all \
+	-fno-omit-frame-pointer
+UNIT_COMMON= ${UNIT_DIR}/stubs.c ${UNIT_DIR}/unit.h $(wildcard ${INCLUDE}/*.h)
+UNIT_TESTS=
+
+test-unit: ${UNIT_TESTS}
+	@set -e; for t in ${UNIT_TESTS}; do ./$$t; done
 
 test-e2e: netmuck
 	cd test/e2e && python3 -m unittest discover
@@ -229,6 +242,7 @@ test-e2e-asan: netmuck-asan
 clean:
 	${RM} ${OBJ} core version.o ${LOBJ} ${SOBJ} resolver.o
 	${RM} -r ${E2E_ASAN_DIR}
+	${RM} ${UNIT_TESTS}
 
 cleaner: clean
 	${RM} Makefile config.status ${INCLUDE}/autoconf.h ${TARGETS}
