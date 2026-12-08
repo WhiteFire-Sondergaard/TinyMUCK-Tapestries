@@ -392,6 +392,23 @@ char* stripspaces(char* buf, char* in)
     return buf;
 }
 
+/*
+ * Replace every occurrence of oldstr in str with newstr, writing the result
+ * into buf.
+ *
+ * Matching is literal and case sensitive. Matches are taken left to right and
+ * do not overlap, and replacement text is not scanned again. If oldstr is
+ * empty, str is copied unchanged.
+ *
+ * The output will be truncated to fit in buf, including a terminating NUL.
+ *
+ * @param str The null-terminated string to search.
+ * @param oldstr The text to find.
+ * @param newstr The text to put in its place.
+ * @param buf The output buffer.
+ * @param maxlen The total size of buf.
+ * @return buf.
+ */
 char* string_substitute(const char* str, const char* oldstr, const char* newstr, char* buf, int maxlen)
 {
     const char* ptr = str;
@@ -400,16 +417,22 @@ char* string_substitute(const char* str, const char* oldstr, const char* newstr,
     int len = strlen(oldstr);
 
     if (len == 0) {
+        // oldstr is empty, copy str into buf unchanged
+        // FIXME: #SB008 copy is not bounded by maxlen
         strcpy(buf, str);
         return buf;
     }
     while (*ptr) {
         if (!strncmp(ptr, oldstr, len)) {
+            // Matched oldstr, copy newstr into buf, truncate if full
+            // FIXME: truncation off by one
             for (ptr3 = newstr; ((ptr2 - buf) < (maxlen - 2)) && *ptr3;) {
                 *(ptr2++) = *(ptr3++);
             }
             ptr += len;
         } else {
+            // Did not match oldstr, copy the current character from str to buf
+            // FIXME: #SB008 copy is not bounded by maxlen
             *(ptr2++) = *(ptr++);
         }
     }
