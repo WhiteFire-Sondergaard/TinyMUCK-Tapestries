@@ -637,18 +637,15 @@ mfn_strip(MFUNARGS)
 const char*
 mfn_mklist(MFUNARGS)
 {
-    int i, len, tlen;
-    tlen = 0;
+    int i;
     *buf = '\0';
     for (i = 0; i < argc; i++) {
-        len = strlen(argv[i]);
-        if (tlen + len + 2 < BUFFER_LEN) {
-            if (*buf) {
-                strcat(buf, "\r");
+        if (*buf) {
+            if (!buf_append(buf, "\r", BUFFER_LEN)) {
+                ABORT_MPI("MKLIST", "Max string length exceeded.");
             }
-            strcat(buf, argv[i]);
-            tlen += len;
-        } else {
+        }
+        if (!buf_append(buf, argv[i], BUFFER_LEN)) {
             ABORT_MPI("MKLIST", "Max string length exceeded.");
         }
     }

@@ -491,3 +491,46 @@ class TestMPI(unittest.TestCase):
             have = self.mpi("{subst:{mklist:a,b,c,d,e,f,g,h,,},{nl},|}")
             want = "a|b|c|d|e|f|g|h|,"
             self.assertEqual(have, want)
+
+    def test_bug_SB010_mpi_mklist_overflow(self):
+        """
+        {mklist} checked the length of the items it appended, but not the "\\r"
+        separators it put between them, so with many items the output could
+        run past the end of the buffer.
+
+        {mklist:item1,item2,...}
+        """
+        # The output holds at most 4095 characters plus the null terminator.
+        # Nine items have eight separators, so 8*510 + 7 = 4087 item bytes
+        # plus 8 separators is 4095: an exact fit.
+        have = self.mpi("{mklist:" + "{left:x,510,x}," * 8 + "{left:y,7,y}}")
+        want = "\r\n".join(["x" * 510] * 8 + ["y" * 7])
+        self.assertEqual(have, want)
+
+        # One more byte in the last item overflows the buffer by one.
+        have = self.mpi("{mklist:" + "{left:x,510,x}," * 8 + "{left:y,8,y}}")
+        want = "(@Desc) {MKLIST}: Max string length exceeded."
+        self.assertEqual(have, want)
+
+        # The case from the bug report: 8*511 + 5 = 4093 item bytes plus 8
+        # separators is 4101 characters, well past the end.
+        have = self.mpi("{mklist:" + "{left:x,511,x}," * 8 + "{left:y,5,y}}")
+        want = "(@Desc) {MKLIST}: Max string length exceeded."
+        self.assertEqual(have, want)
+
+        # With two items: 4093 + 1 separator + 1 = 4095 is an exact fit. The
+        # old check reserved two bytes per item and refused this.
+        have = self.mpi("{mklist:{left:x,4093,x},y}")
+        want = "x" * 4093 + "\r\n" + "y"
+        self.assertEqual(have, want)
+
+        # And one more byte is too long.
+        have = self.mpi("{mklist:{left:x,4094,x},y}")
+        want = "(@Desc) {MKLIST}: Max string length exceeded."
+        self.assertEqual(have, want)
+
+        # A separator alone can overflow: an item that fills the buffer,
+        # followed by an empty item, would need a separator and has no room.
+        have = self.mpi("{mklist:{left:x,4095,x},}")
+        want = "(@Desc) {MKLIST}: Max string length exceeded."
+        self.assertEqual(have, want)
