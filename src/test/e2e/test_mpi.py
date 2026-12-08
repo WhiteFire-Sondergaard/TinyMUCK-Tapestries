@@ -363,3 +363,131 @@ class TestMPI(unittest.TestCase):
         have = self.mpi("{commas:{left:L,2048,L}{nl}{left:C,2041,C}{nl}R}")
         want = "(@Desc) {COMMAS}: Max string length exceeded."
         self.assertEqual(have, want)
+
+    def test_mklist(self):
+        """Test MPI {mklist} / mfn_mklist()"""
+
+        #
+        # {mklist:item1,item2,...}
+        #
+
+        with self.subTest("One item"):
+            have = self.mpi("{mklist:a}")
+            want = "a"
+            self.assertEqual(have, want)
+
+        with self.subTest("Items are joined with newlines"):
+            have = self.mpi("{mklist:a,b,c}")
+            want = "a\r\nb\r\nc"
+            self.assertEqual(have, want)
+
+        with self.subTest("Nine items, the most it takes"):
+            have = self.mpi("{mklist:a,b,c,d,e,f,g,h,i}")
+            want = "a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh\r\ni"
+            self.assertEqual(have, want)
+
+        with self.subTest("Items are not trimmed"):
+            have = self.mpi("{mklist: a , b }")
+            want = " a \r\n b "
+            self.assertEqual(have, want)
+
+        with self.subTest("An escaped comma stays in the item"):
+            have = self.mpi("{mklist:a\\,b,c}")
+            want = "a,b\r\nc"
+            self.assertEqual(have, want)
+
+        with self.subTest("An item that is already a list is joined as is"):
+            have = self.mpi("{mklist:a{nl}b,c}")
+            want = "a\r\nb\r\nc"
+            self.assertEqual(have, want)
+
+        with self.subTest("The result is a list other list functions can use"):
+            have = self.mpi("{count:{mklist:a,b,c}}")
+            want = "3"
+            self.assertEqual(have, want)
+
+        #
+        # No arguments. {mklist} has no minimum argument count, so these give
+        # empty output rather than "Too few arguments".
+        #
+
+        with self.subTest("No arguments"):
+            have = self.mpi("{mklist}")
+            want = ""
+            self.assertEqual(have, want)
+
+        with self.subTest("One empty argument"):
+            have = self.mpi("{mklist:}")
+            want = ""
+            self.assertEqual(have, want)
+
+        #
+        # Empty items. {mklist} only writes a separator once the output is not
+        # empty, so leading empty items vanish while middle and trailing ones
+        # are kept. Pin down the current goofy behaviour.
+        #
+        # {subst:...,{nl},|} shows the separators: The server drops a single
+        # trailing newline from the output, which would hide a trailing empty
+        # item.
+        #
+
+        with self.subTest("A leading empty item is dropped"):
+            have = self.mpi("{subst:{mklist:,a},{nl},|}")
+            want = "a"
+            self.assertEqual(have, want)
+
+        with self.subTest("Several leading empty items are all dropped"):
+            have = self.mpi("{subst:{mklist:,,,,,,,,a},{nl},|}")
+            want = "a"
+            self.assertEqual(have, want)
+
+        with self.subTest("A middle empty item is kept"):
+            have = self.mpi("{subst:{mklist:a,,b},{nl},|}")
+            want = "a||b"
+            self.assertEqual(have, want)
+
+        with self.subTest("A trailing empty item is kept"):
+            have = self.mpi("{subst:{mklist:a,},{nl},|}")
+            want = "a|"
+            self.assertEqual(have, want)
+
+        with self.subTest("Two trailing empty items are kept"):
+            have = self.mpi("{subst:{mklist:a,,},{nl},|}")
+            want = "a||"
+            self.assertEqual(have, want)
+
+        with self.subTest("Leading, middle, and trailing empty items together"):
+            have = self.mpi("{subst:{mklist:,a,,b,},{nl},|}")
+            want = "a||b|"
+            self.assertEqual(have, want)
+
+        with self.subTest("Only empty items give empty output"):
+            have = self.mpi("{subst:{mklist:,,},{nl},|}")
+            want = ""
+            self.assertEqual(have, want)
+
+        with self.subTest("So {count} sees the middle empty item but not the leading one"):
+            have = self.mpi("{count:{mklist:,a,,b}}")
+            want = "3"
+            self.assertEqual(have, want)
+
+        #
+        # More than nine arguments. Instead of "Too many arguments", the
+        # parser stops splitting after the eighth comma, so the ninth item
+        # holds the rest of the arguments, commas and all.
+        #
+
+        with self.subTest("A tenth argument is glued onto the ninth item"):
+            have = self.mpi("{subst:{mklist:a,b,c,d,e,f,g,h,i,j},{nl},|}")
+            want = "a|b|c|d|e|f|g|h|i,j"
+            self.assertEqual(have, want)
+
+        with self.subTest("Several extra arguments are all glued onto the ninth item"):
+            have = self.mpi("{subst:{mklist:a,b,c,d,e,f,g,h,i,j,k},{nl},|}")
+            want = "a|b|c|d|e|f|g|h|i,j,k"
+            self.assertEqual(have, want)
+
+        with self.subTest("An empty ninth and tenth argument give a ninth item of a lone comma"):
+            have = self.mpi("{subst:{mklist:a,b,c,d,e,f,g,h,,},{nl},|}")
+            want = "a|b|c|d|e|f|g|h|,"
+            self.assertEqual(have, want)
