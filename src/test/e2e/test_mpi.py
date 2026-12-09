@@ -608,14 +608,37 @@ class TestMPI(unittest.TestCase):
             want = "(@Desc) {SUBST}: Too many arguments"
             self.assertEqual(have, want)
 
-        # The replacement copy stops at 4094 characters: the output buffer
-        # holds 4096 bytes, and the check keeps two spare.
-        with self.subTest("A replacement that outgrows the buffer is cut off"):
-            have = self.mpi("{subst:{left:x,4000,x},x,yy}")
-            want = "y" * 4094
+        with self.subTest("Truncation may occur in the middle of a substitution"):
+            have = self.mpi("{subst:{left:x,1025,x},x,abcd}")
+            want = "abcd" * 1023 + "abc"
             self.assertEqual(have, want)
 
-        with self.subTest("Cut off, even when the input is as long as it can be"):
-            have = self.mpi("{subst:{left:x,4095,x},x,yy}")
-            want = "y" * 4094
+        with self.subTest("A replacement that outgrows the buffer is cut off"):
+            have = self.mpi("{subst:{left:x,4000,x},x,yy}")
+            want = "y" * 4095
             self.assertEqual(have, want)
+
+    def test_bug_sb008_mpi_subst_unchecked_copy(self):
+        """
+        In #SB008, after a substitution had expanded oldstr to a longer newstr,
+        the copying of subsequent unchanged characters could continue beyond the
+        end of the output buffer.
+        """
+        # An expansion followed by unchanged text that just fits: "zz" plus
+        # 4093 "y" is 4095 characters, the most the buffer holds.
+        have = self.mpi("{subst:x{left:y,4093,y},x,zz}")
+        want = "zz" + "y" * 4093
+        self.assertEqual(have, want)
+
+        # One more unchanged character. The old code copied it, then wrote the
+        # terminator one byte past the end of the buffer.
+        have = self.mpi("{subst:x{left:y,4094,y},x,zz}")
+        want = "zz" + "y" * 4093
+        self.assertEqual(have, want)
+
+        # The case from the bug report: the first "x" expands to 4000 "Y",
+        # then 3999 unchanged "a" follow, about 3900 bytes past the end on the
+        # old code. Now the output stops when the buffer is full.
+        have = self.mpi("{subst:{left:x,4000,a},x,{left:Y,4000,Y}}")
+        want = "Y" * 4000 + "a" * 95
+        self.assertEqual(have, want)

@@ -416,23 +416,16 @@ char* string_substitute(const char* str, const char* oldstr, const char* newstr,
     const char* ptr3;
     int len = strlen(oldstr);
 
-    if (len == 0) {
-        // oldstr is empty, copy str into buf unchanged
-        // FIXME: #SB008 copy is not bounded by maxlen
-        strcpy(buf, str);
-        return buf;
-    }
-    while (*ptr) {
-        if (!strncmp(ptr, oldstr, len)) {
+    while (*ptr && (ptr2 - buf < maxlen - 1)) {
+        // Check if oldstr is not empty, and current position matches oldstr
+        if (len && !strncmp(ptr, oldstr, len)) {
             // Matched oldstr, copy newstr into buf, truncate if full
-            // FIXME: truncation off by one
-            for (ptr3 = newstr; ((ptr2 - buf) < (maxlen - 2)) && *ptr3;) {
+            for (ptr3 = newstr; ((ptr2 - buf) < (maxlen - 1)) && *ptr3;) {
                 *(ptr2++) = *(ptr3++);
             }
             ptr += len;
         } else {
             // Did not match oldstr, copy the current character from str to buf
-            // FIXME: #SB008 copy is not bounded by maxlen
             *(ptr2++) = *(ptr++);
         }
     }
