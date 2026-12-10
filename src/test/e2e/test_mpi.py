@@ -5,6 +5,7 @@
 Tests for MPI, the MUCK's message-parsing language
 """
 
+import re
 import unittest
 import harness
 
@@ -641,4 +642,136 @@ class TestMPI(unittest.TestCase):
         # old code. Now the output stops when the buffer is full.
         have = self.mpi("{subst:{left:x,4000,a},x,{left:Y,4000,Y}}")
         want = "Y" * 4000 + "a" * 95
+        self.assertEqual(have, want)
+
+    def test_bug_SB043_mpi_error_how_overflow(self):
+        """
+        MPI error messages start with the value of the "how" variable, and were
+        written into a 4096-byte buffer with no length limit. A list function
+        whose loop variable is named "how" replaces that value with the current
+        item, so a long item overflowed the buffer. "how" is now cut to 512
+        characters in error messages.
+        """
+        x = "x" * 512
+
+        self.maxDiff = None
+
+        # ABORT_MPI, from {filter}'s length check: the second item is 4070
+        # characters, and "how" holds it when the abort happens.
+        have = self.mpi("{filter:how,a{nl}{left:x,4070,x},1,{nl},{left:y,30,y}}")
+        want = f"{x} {{FILTER}}: Max string length exceeded."
+        self.assertEqual(have, want)
+
+        # mesg_parse's "Unrecognized function." message, then CHECKRETURN
+        # in {filter}.
+        have = self.mpi("{filter:how,{left:x,4080,x},{nosuch}}")
+        want = f"{x} {{nosuch}}: Unrecognized function.\r\n{x} {{FILTER}} (arg 3)"
+        self.assertEqual(have, want)
+
+        # mesg_parse's "Too few arguments" message, then CHECKRETURN in
+        # {filter}.
+        have = self.mpi("{filter:how,{left:x,4080,x},{left}}")
+        want = f"{x} {{LEFT}}: Too few arguments\r\n{x} {{FILTER}} (arg 3)"
+        self.assertEqual(have, want)
+
+        # mesg_parse's "Too many arguments" message, then CHECKRETURN in
+        # {filter}.
+        have = self.mpi("{filter:how,{left:x,4080,x},{left:a,b,c,d}}")
+        want = f"{x} {{LEFT}}: Too many arguments\r\n{x} {{FILTER}} (arg 3)"
+        self.assertEqual(have, want)
+
+        # CHECKRETURN in {commas}.
+        have = self.mpi("{commas:{left:x,4080,x}{nl}b, and ,how,{nosuch}}")
+        want = f"{x} {{nosuch}}: Unrecognized function.\r\n{x} {{COMMAS}} (arg 3)"
+        self.assertEqual(have, want)
+
+        # {with} builds its own error message.
+        have = self.mpi("{with:how,{left:x,4080,x},{nosuch}}")
+        want = f"{x} {{nosuch}}: Unrecognized function.\r\n{x} {{WITH}} (arg 2)"
+        self.assertEqual(have, want)
+
+        # mesg_parse's "Unrecognized variable." message.
+        have = self.mpi("{filter:how,{left:x,4080,x},{&nosuch}}")
+        want = f"{x} {{&nosuch}}: Unrecognized variable.\r\n{x} {{FILTER}} (arg 3)"
+        self.assertEqual(have, want)
+
+        # mesg_parse's "(arg N)" message, when an argument that mesg_parse
+        # evaluates for a function fails.
+        have = self.mpi("{filter:how,{left:x,4080,x},{null:{nosuch}}}")
+        want = f"{x} {{nosuch}}: Unrecognized function.\r\n{x} {{NULL}} (arg 1)\r\n{x} {{FILTER}} (arg 3)"
+        self.assertEqual(have, want)
+
+        # mesg_parse's "(returned string)" message: {lit} passes "{nosuch}"
+        # through, and {eval} evaluates what it returns.
+        have = self.mpi("{filter:how,{left:x,4080,x},{eval:{lit:{nosuch}}}}")
+        want = f"{x} {{nosuch}}: Unrecognized function.\r\n{x} {{EVAL}} (returned string)\r\n{x} {{FILTER}} (arg 3)"
+        self.assertEqual(have, want)
+
+        # mesg_parse's "End brace not found." messages, for a function and
+        # for a macro. Unbalanced MPI can't be typed inline, so it is stored
+        # in a property and run with {exec}.
+        self.assertEqual(self.wiz.eval("@set me=_msgmacs/mymac:[{:1}]"), "Property set.")
+        self.assertEqual(self.wiz.eval("@set me=_bad1:{left:a"), "Property set.")
+        self.assertEqual(self.wiz.eval("@set me=_bad2:{mymac:a"), "Property set.")
+
+        have = self.mpi("{filter:how,{left:x,4080,x},{exec:_bad1}}")
+        want = f"{x} {{left}}: End brace not found.\r\n{x} {{EXEC}} (propval)\r\n{x} {{FILTER}} (arg 3)"
+        self.assertEqual(have, want)
+
+        have = self.mpi("{filter:how,{left:x,4080,x},{exec:_bad2}}")
+        want = f"{x} {{mymac}}: End brace not found.\r\n{x} {{EXEC}} (propval)\r\n{x} {{FILTER}} (arg 3)"
+        self.assertEqual(have, want)
+
+        # Debug output of evaluated text. The text has to be long enough to push
+        # the line past the buffer.
+        have = self.mpi("{filter:how,{left:x,4080,x},{debug:aaaaaaaaaaaaaaaaaaaa}}")
+        want = f'{x}   "{"a" * 20}"\r\n' + "x" * 4080
+        self.assertEqual(have, want)
+
+        # Debug output of a function call. Only a few bytes follow "how" on
+        # this line, so "how" itself has to be nearly the whole buffer. The
+        # layout is involved, so check only that every debug line starts
+        # with "how" cut to 512 characters.
+        have = self.mpi("{filter:how,{left:x,4090,x},{debug:{null:a}}}")
+        for line in have.split("\r\n"):
+            self.assertRegex(line, r"\Ax{512}(?!x)")
+
+        # mesg_parse's "Instruction limit exceeded." message. @tune
+        # mpi_max_commands lowers the limit for the rest of the test, so it goes
+        # last.
+        self.assertTrue(self.wiz.eval("@tune mpi_max_commands=4").startswith("Parameter set."))
+        have = self.mpi("{filter:how,{left:x,4080,x},{null}{null}{null}}")
+        want = f"{x} {{NULL}}: Instruction limit exceeded.\r\n{x} {{FILTER}} (arg 3)"
+        self.assertEqual(have, want)
+
+    def test_bug_SB043_mpi_muf_command_name_overflow(self):
+        """
+        {muf} copied the "how" variable, plus "(MPI)", into the global
+        match_cmdname buffer with no length limit, as the name of the command
+        the MUF program sees. Setting a loop variable named "how" holding a long
+        item overflowed it. "how" is now cut to 512 characters there too.
+        """
+
+        # Start by creating a MUF program:
+        ret = self.wiz.eval("@prog cmdname.muf")
+        m = re.fullmatch(r"Program cmdname\.muf created with number (\d+)\.\r\nEntering editor\.", ret)
+        self.assertIsNotNone(m)
+        dbref = m.group(1)
+        self.assertEqual(self.wiz.eval("i"), "Entering insert mode.")
+        self.wiz.send(": main pop command @ ;")
+        self.wiz.send(".")
+        self.assertEqual(self.wiz.eval("c"), "Compiler done.")
+        self.assertEqual(self.wiz.eval("q"), "Editor exited.")
+
+        # Drop it so it doesn't show up as Carrying: in "look me".
+        self.assertEqual(self.wiz.eval("drop cmdname.muf"), "Dropped.")
+
+        # Normally the command name is "how" plus "(MPI)".
+        have = self.mpi(f"{{muf:#{dbref},}}")
+        want = "(@Desc)(MPI)"
+        self.assertEqual(have, want)
+
+        # A 4093-character "how" plus "(MPI)" is longer than the buffer.
+        have = self.mpi(f"{{commas:{{left:x,4093,x}},,how,{{muf:#{dbref},}}}}")
+        want = "x" * 512 + "(MPI)"
         self.assertEqual(have, want)

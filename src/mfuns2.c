@@ -584,7 +584,7 @@ mfn_with(MFUNARGS)
     for (cnt = 2; cnt < argc; cnt++) {
         ptr = MesgParse(argv[cnt], argv[cnt]);
         if (!ptr) {
-            sprintf(buf, "%s %cWITH%c (arg %d)", get_mvar("how"),
+            snprintf(buf, BUFFER_LEN, "%.512s %cWITH%c (arg %d)", get_mvar("how"),
                 MFUN_LEADCHAR, MFUN_ARGEND, cnt);
             notify(player, buf);
             return NULL;
@@ -1476,8 +1476,7 @@ mfn_muf(MFUNARGS)
 
     strcpy(match_args, argv[1]);
     ptr = get_mvar("how");
-    strcpy(match_cmdname, ptr);
-    strcat(match_cmdname, "(MPI)");
+    snprintf(match_cmdname, sizeof(match_cmdname), "%.512s(MPI)", ptr);
     rv = interp(player, DBFETCH(player)->location,
         obj, perms, PREEMPT, STD_HARDUID, 1);
 
