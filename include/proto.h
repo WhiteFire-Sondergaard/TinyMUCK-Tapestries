@@ -264,6 +264,7 @@ void log_conc(char *format, ...);
 void log_muf(char *format, ...);
 void log_gripe(char *format, ...);
 void log_command(char *format, ...);
+const char *redact_password_command(const char *command, char *buffer, size_t size);
 void notify_fmt(dbref player, char *format, ...);
 /* look.c */
 void exec_or_notify(dbref player, dbref thing, const char *message, const char *whatcalled);
@@ -342,11 +343,14 @@ const char *old_uncompress(const char *s);
 dbref lookup_player(const char *name);
 dbref connect_player(const char *name, const char *password);
 dbref create_player(const char *name, const char *password);
+dbref create_player_hashed(const char *name, const char *password);
 void do_password(dbref player, const char *old, const char *newobj);
 void clear_players(void);
 void add_player(dbref who);
 void delete_player(dbref who);
 void set_password(dbref player, const char *password);
+int ok_password_hash(const char *password);
+int set_password_hash(dbref player, const char *password);
 int check_password(dbref player, const char *password);
 /* predicates.c */
 int can_link_to(dbref who, object_flag_type what_type, dbref where);

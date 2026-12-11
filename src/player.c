@@ -91,12 +91,13 @@ connect_player(const char *name, const char *password)
     return player;
 }
 
-dbref 
-create_player(const char *name, const char *password)
+static dbref
+create_player_internal(const char *name, const char *password, int hashed)
 {
     dbref   player;
 
-    if (!ok_player_name(name) || !ok_password(password))
+    if (!ok_player_name(name) ||
+        !(hashed ? ok_password_hash(password) : ok_password(password)))
 	return NOTHING;
 
     /* else he doesn't already exist, create him */
@@ -119,9 +120,24 @@ create_player(const char *name, const char *password)
     add_player(player);
     DBDIRTY(player);
     DBDIRTY(tp_player_start);
-    set_password(player, password);
+    if (hashed)
+        set_password_hash(player, password);
+    else
+        set_password(player, password);
 
     return player;
+}
+
+dbref
+create_player(const char *name, const char *password)
+{
+    return create_player_internal(name, password, FALSE);
+}
+
+dbref
+create_player_hashed(const char *name, const char *password)
+{
+    return create_player_internal(name, password, TRUE);
 }
 
 void 
@@ -174,6 +190,44 @@ check_password(dbref player, const char *password)
     return FALSE;
 }
 
+int
+ok_password_hash(const char *password)
+{
+    static const char alphabet[] =
+        "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+    if (!password || strlen(password) != 60 ||
+        password[0] != '$' || password[1] != '2' ||
+        !strchr("aby", password[2]) || password[3] != '$' ||
+        password[4] != '1' || password[5] < '0' || password[5] > '2' ||
+        password[6] != '$' || strspn(password + 7, alphabet) != 53)
+        return FALSE;
+
+    /* Bcrypt's base64 encoding leaves unused bits in these two characters. */
+    return strchr(".Oeu", password[28]) != NULL &&
+        strchr(".CGKOSWaeimquy26", password[59]) != NULL;
+}
+
+static void
+store_password(dbref player, const char *password)
+{
+    const char *copy = alloc_string(password);
+
+    if (DBFETCH(player)->sp.player.password)
+        free((void *) DBFETCH(player)->sp.player.password);
+    DBSTORE(player, sp.player.password, copy);
+}
+
+int
+set_password_hash(dbref player, const char *password)
+{
+    if (!ok_password_hash(password))
+        return FALSE;
+
+    store_password(player, password);
+    return TRUE;
+}
+
 // Assumes player is valid, assumes password has been checked by ok_password
 void
 set_password(dbref player, const char *password)
@@ -191,12 +245,7 @@ set_password(dbref player, const char *password)
     // Make the hash 
     newhash = crypt(password, crypt_gensalt("$2a$", 12, entropy, sizeof(entropy)));
 
-    // Trash the old password
-    if (DBFETCH(player)->sp.player.password)
-        free((void *) DBFETCH(player)->sp.player.password);
-
-    // Set the password
-    DBSTORE(player, sp.player.password, alloc_string(newhash));
+    store_password(player, newhash);
 }
 
 void 

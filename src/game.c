@@ -522,6 +522,7 @@ process_command(dbref player, char *command)
     char    pbuf[BUFFER_LEN + 100];
     char    xbuf[BUFFER_LEN];
     char    ybuf[BUFFER_LEN];
+    char    logbuf[BUFFER_LEN];
     char   *expand_to;
 
     if (command == 0)
@@ -545,7 +546,8 @@ process_command(dbref player, char *command)
 			NAME(DBFETCH(player)->location),
 			(int) DBFETCH(player)->location,
 			(FLAGS(player) & INTERACTIVE) ?
-			" [interactive]" : " ", command);
+			" [interactive]" : " ",
+                        redact_password_command(command, logbuf, sizeof logbuf));
 	}
     }
 
@@ -1443,11 +1445,12 @@ process_command(dbref player, char *command)
 		notify(player, tp_huh_mesg);
 		if (tp_log_failed_commands &&
 			!controls(player, DBFETCH(player)->location)) {
-		    log_status("HUH from %s(%d) in %s(%d)[%s]: %s %s\n",
+                    snprintf(pbuf, sizeof pbuf, "%s %s", command, full_command);
+		    log_status("HUH from %s(%d) in %s(%d)[%s]: %s\n",
 		       NAME(player), player, NAME(DBFETCH(player)->location),
 			       DBFETCH(player)->location,
-			     NAME(OWNER(DBFETCH(player)->location)), command,
-			       full_command);
+			     NAME(OWNER(DBFETCH(player)->location)),
+                             redact_password_command(pbuf, logbuf, sizeof logbuf));
 		}
 		break;
 	}

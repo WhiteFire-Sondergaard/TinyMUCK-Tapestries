@@ -298,6 +298,7 @@ do_force(dbref player, const char *what, char *command)
 {
     dbref   victim, loc;
     struct match_data md;
+    char logbuf[BUFFER_LEN];
 
     if (force_level) {
         notify(player, "Can't @force an @force.");
@@ -378,7 +379,8 @@ do_force(dbref player, const char *what, char *command)
     }
 
     log_status("FORCED: %s(%d) by %s(%d): %s\n", NAME(victim),
-	       victim, NAME(player), player, command);
+	       victim, NAME(player), player,
+               redact_password_command(command, logbuf, sizeof logbuf));
     /* force victim to do command */
     force_level++;
     process_command(victim, command);
@@ -674,18 +676,33 @@ do_toad(dbref player, const char *name, const char *recip)
     }
 }
 
+static const char *
+password_target(const char *name, int *hashed)
+{
+    *hashed = !strncmp(name, "#hash", 5) &&
+        (name[5] == '\0' || isspace((unsigned char)name[5]));
+    if (*hashed) {
+        name += 5;
+        while (isspace((unsigned char)*name))
+            name++;
+    }
+    return name;
+}
+
 void 
 do_newpassword(dbref player, const char *name, const char *password)
 {
     dbref   victim;
     char    buf[BUFFER_LEN];
+    int     hashed;
 
+    name = password_target(name, &hashed);
     if (!Wizard(player) || Typeof(player) != TYPE_PLAYER) {
 	notify(player, "Only a Wizard player can newpassword someone.");
 	return;
     } else if ((victim = lookup_player(name)) == NOTHING) {
 	notify(player, "No such player.");
-    } else if (*password != '\0' && !ok_password(password)) {
+    } else if (!hashed && *password != '\0' && !ok_password(password)) {
 	/* Wiz can set null passwords, but not bad passwords */
 	notify(player, "Bad password");
 
@@ -702,11 +719,14 @@ do_newpassword(dbref player, const char *name, const char *password)
     } else {
 #endif				/* GOD_PRIV */
 
-	/* it's ok, do it */
-	// if (DBFETCH(victim)->sp.player.password)
-	//     free((void *) DBFETCH(victim)->sp.player.password);
-	// DBSTORE(victim, sp.player.password, alloc_string(password));
-    set_password(victim, password);
+        if (hashed) {
+            if (!set_password_hash(victim, password)) {
+                notify(player, "Bad password hash. Use bcrypt $2a$, $2b$, or $2y$ with cost 10-12.");
+                return;
+            }
+        } else {
+            set_password(victim, password);
+        }
 
 	notify(player, "Password changed.");
 	sprintf(buf, "Your password has been changed by %s.", NAME(player));
@@ -721,12 +741,19 @@ do_pcreate(dbref player, const char *user, const char *password)
 {
     dbref   newguy;
     char    buf[BUFFER_LEN];
+    int     hashed;
 
+    user = password_target(user, &hashed);
     if (!Wizard(player) || Typeof(player) != TYPE_PLAYER) {
 	notify(player, "Only a Wizard player can create a player.");
 	return;
     }
-    newguy = create_player(user, password);
+    if (hashed && !ok_password_hash(password)) {
+        notify(player, "Bad password hash. Use bcrypt $2a$, $2b$, or $2y$ with cost 10-12.");
+        return;
+    }
+    newguy = hashed ? create_player_hashed(user, password) :
+        create_player(user, password);
     if (newguy == NOTHING) {
 	notify(player, "Create failed.");
     } else {
