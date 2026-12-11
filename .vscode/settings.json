@@ -12,8 +12,18 @@
         }
     ],
     "C_Cpp.clang_format_style": "file",
-    "cSpell.words": [
-        "foxen"
+    "cSpell.diagnosticLevel": "Hint",
+    "cSpell.checkLimit": 500,
+    "cSpell.enableFiletypes": [
+        "c",
+        "cpp",
+        "markdown",
+        "git-commit"
     ],
+    "cSpell.words": [
+        "foxen",
+        "muck",
+        "dbref"
+    ]
     // "editor.formatOnSave": true
 }
