@@ -39,6 +39,11 @@ Run `sh tests/run_clang_format.sh` to verify style discovery in the source,
 include, and test directories. When using stdin, pass `--assume-filename` with
 a path inside the project so clang-format searches the right directory.
 
+The formatting-only commit is listed in `.git-blame-ignore-revs` so GitHub
+blame can look past it. Enable the same behavior in your local clone with:
+
+    git config blame.ignoreRevsFile .git-blame-ignore-revs
+
 Wizard password commands accept an optional leading `#hash` argument:
 
     @pcreate #hash playername=bcrypt_hash
