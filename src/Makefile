@@ -75,12 +75,10 @@ RM= -rm -f
 SRC_PREFIX=
 MKDEPEND= makedepend
 MAKE= make
-LINT= lint
 MKTAGS= ctags
 # for RCS only
 GET= co
 CLEAN= rcsclean
-LINTFLAGS= -I${INCLUDE}
 
 ##########################################################################
 #            You should not have to change anything below here           #
@@ -168,10 +166,6 @@ saber_obj: ${CSRC} interface.o
 
 tags: ${CSRC} ${MSRC}
 	${MKTAGS} ${CSRC} interface.c ../include/*.h
-
-lint: ${CSRC} ${MSRC}
-	${RM} netmuck.lint
-	${LINT} ${LINTFLAGS} ${CSRC} ${MSRC} > netmuck.lint
 
 ${SRC}:
 	${GET} $@
