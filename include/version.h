@@ -1,1 +1,1 @@
-#define VERSION "Muck2.2fb5.67w10.3.5-dev"
+#define VERSION "Muck2.2fb5.67w10.3.5"
