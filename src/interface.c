@@ -189,6 +189,19 @@ struct socks {
 
 SSL_CTX* ctx;
 
+/* Shared by startup and @sslreload so a reload cannot weaken the TLS policy. */
+static SSL_CTX*
+new_server_ssl_ctx(void)
+{
+    SSL_CTX* new_ctx = SSL_CTX_new(TLS_server_method());
+
+    if (new_ctx && !SSL_CTX_set_min_proto_version(new_ctx, TLS1_2_VERSION)) {
+        SSL_CTX_free(new_ctx);
+        return NULL;
+    }
+    return new_ctx;
+}
+
 static int numsocks = 0;
 /* static int sock[MAX_LISTEN_PORTS]; */
 static int ndescriptors = 0;
@@ -466,11 +479,11 @@ int main(int argc, char** argv)
 
         if (ssl_init) {
             SSL_library_init();
-            ctx = SSL_CTX_new(SSLv23_method());
-
-            // The tapestries cert is signed with SHA1.  Current openssl
-            // will no logner load it by default.  Set lower security level.
-            SSL_CTX_set_security_level(ctx, 0);
+            ctx = new_server_ssl_ctx();
+            if (!ctx) {
+                stderr_log("Couldn't create SSL context!\n");
+                exit(2);
+            }
 
             if (!SSL_CTX_use_certificate_chain_file(ctx, SSL_KEY_FILE)) {
                 stderr_log("Couldn't load %s!\n", SSL_KEY_FILE);
@@ -2497,18 +2510,13 @@ void do_sslreload(dbref player)
         return;
     }
 
-    // 1. Create a clean, temporary context using your existing method
-    SSL_METHOD* method = (SSL_METHOD*)SSLv23_server_method();
-    SSL_CTX* new_ctx = SSL_CTX_new(method);
+    // 1. Create a clean, temporary context with the same policy as startup
+    SSL_CTX* new_ctx = new_server_ssl_ctx();
 
     if (!new_ctx) {
         notify(player, "Failed to create temporary SSL context.");
         return;
     }
-
-    // The tapestries cert is signed with SHA1.  Current openssl
-    // will no logner load it by default.  Set lower security level.
-    SSL_CTX_set_security_level(new_ctx, 0);
 
     // 2. Read the new files into the temporary context
     if (SSL_CTX_use_certificate_chain_file(new_ctx, SSL_KEY_FILE) <= 0 || SSL_CTX_use_PrivateKey_file(new_ctx, SSL_KEY_FILE, SSL_FILETYPE_PEM) <= 0) {
