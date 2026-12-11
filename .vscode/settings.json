@@ -11,7 +11,15 @@
             ]
         }
     ],
+    "C_Cpp.formatting": "clangFormat",
     "C_Cpp.clang_format_style": "file",
+    "C_Cpp.clang_format_fallbackStyle": "none",
+    "[c]": {
+        "editor.defaultFormatter": "ms-vscode.cpptools"
+    },
+    "[cpp]": {
+        "editor.defaultFormatter": "ms-vscode.cpptools"
+    },
     "cSpell.diagnosticLevel": "Hint",
     "cSpell.checkLimit": 500,
     "cSpell.enableFiletypes": [

@@ -18,6 +18,27 @@ Run the TLS error-handling regression tests with `sh tests/run_tls_errors.sh`.
 Run the stderr logging tests with `sh tests/run_stderr_log.sh`.
 Standalone utilities built manually must link `src/stderr_log.c`.
 
+Formatting C and C++:
+
+The root `.clang-format` uses WebKit as a base, four spaces, no column limit,
+function braces on a new line, and control-statement braces on the same line.
+It preserves include order and asks clang-format to insert missing control
+statement braces. Brace insertion changes tokens and is not guaranteed to be
+safe around all macros or conditional compilation: review the resulting diff
+and run the build and tests before accepting a project-wide reformat.
+
+Use clang-format 15 or newer (`InsertBraces` requires it). VS Code's C/C++
+extension is configured to use clang-format and discover the file; check its
+bundled version or configure `C_Cpp.clang_format_path` if necessary. Formatting
+on save is not enabled by these settings. From the repository root, preview a
+file without modifying it with:
+
+    clang-format --style=file src/game.c | diff -u src/game.c -
+
+Run `sh tests/run_clang_format.sh` to verify style discovery in the source,
+include, and test directories. When using stdin, pass `--assume-filename` with
+a path inside the project so clang-format searches the right directory.
+
 Wizard password commands accept an optional leading `#hash` argument:
 
     @pcreate #hash playername=bcrypt_hash

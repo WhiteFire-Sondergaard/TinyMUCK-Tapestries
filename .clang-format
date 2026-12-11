@@ -4,6 +4,8 @@ BasedOnStyle: WebKit
 IndentWidth: 4
 TabWidth: 4
 UseTab: Never
+# Include order can affect this project's C headers.
+SortIncludes: Never
 
 # 1TBS specific brace wrapping rules
 BreakBeforeBraces: Custom
@@ -23,6 +25,6 @@ BraceWrapping:
   SplitEmptyRecord: true
   SplitEmptyNamespace: true
 
-# Force single-line loops/conditionals to use braces (Strict 1TBS rule)
+# Insert braces where clang-format can recognize unbraced control statements.
 InsertBraces: true
 ...
