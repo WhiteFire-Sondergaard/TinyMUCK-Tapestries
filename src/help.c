@@ -41,6 +41,7 @@
 
 #include "copyright.h"
 #include "config.h"
+#include "stderr_log.h"
 
 /* commands for giving help */
 
@@ -54,6 +55,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <ctype.h>
+#include <errno.h>
 #include <string.h>
 #include <strings.h>
 
@@ -128,8 +130,7 @@ spit_file_segment(dbref player, const char *filename, const char *seg)
 	sprintf(buf, "Sorry, %s is missing.  Management has been notified.",
 		filename);
 	notify(player, buf);
-	fputs("spit_file:", stderr);
-	perror(filename);
+	stderr_log("spit_file: %s: %s", filename, strerror(errno));
     } else {
 	while (fgets(buf, sizeof buf, f)) {
 	    for (p = buf; *p; p++)
@@ -177,7 +178,7 @@ index_file(dbref player, const char *onwhat, const char *file)
 	sprintf(buf,
 		"Sorry, %s is missing.  Management has been notified.", file);
 	notify(player, buf);
-	fprintf(stderr, "help: No file %s!\n", file);
+	stderr_log("help: No file %s!\n", file);
     } else {
 	if (*topic) {
 	    arglen = strlen(topic);

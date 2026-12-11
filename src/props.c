@@ -6,6 +6,7 @@
 */
 
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 #include "params.h"
 #include "db.h"
@@ -153,7 +154,7 @@ alloc_propnode(const char *name)
 
     new_node = (PropPtr) malloc(sizeof(struct plist) + strlen(name));
     if (!new_node) {
-        fprintf(stderr, "alloc_propnode(): Out of Memory!\n");
+        stderr_log("alloc_propnode(): Out of Memory!\n");
         abort();
     }
 

@@ -175,6 +175,63 @@ string_prefix(register const char *string, register const char *prefix)
     return *prefix == '\0';
 }
 
+const char *
+redact_password_command(const char *command, char *buffer, size_t size)
+{
+    static const char redacted[] = "[Password Redacted]";
+    const char *scan = command, *word, *args, *secret;
+    char name[sizeof "@newpassword"];
+    size_t length;
+
+    for (;;) {
+        while (isspace((unsigned char)*scan))
+            scan++;
+        if (*scan == OVERIDE_TOKEN)
+            scan++;
+        word = scan;
+        while (*scan && !isspace((unsigned char)*scan))
+            scan++;
+        length = scan - word;
+        if (length < 3 || length >= sizeof name)
+            return command;
+        memcpy(name, word, length);
+        name[length] = '\0';
+        args = scan;
+        while (isspace((unsigned char)*args))
+            args++;
+        if (!*args)
+            return command;
+
+        /* Inspect forced commands too, before the outer command is logged. */
+        if (string_prefix("@force", name)) {
+            scan = strchr(args, ARG_DELIMITER);
+            if (!scan)
+                return command;
+            scan++;
+            continue;
+        }
+        if (string_prefix("@password", name)) {
+            secret = args; /* Both the old and new passwords are confidential. */
+        } else if (string_prefix("@newpassword", name) ||
+                   string_prefix("@pcreate", name)) {
+            secret = strchr(args, ARG_DELIMITER);
+            secret = secret ? secret + 1 : args;
+        } else {
+            return command;
+        }
+        break;
+    }
+
+    if (size < sizeof redacted)
+        return redacted;
+    length = secret - command;
+    if (length > size - sizeof redacted)
+        length = size - sizeof redacted;
+    memcpy(buffer, command, length);
+    memcpy(buffer + length, redacted, sizeof redacted);
+    return buffer;
+}
+
 /* accepts only nonempty matches starting at the beginning of a word */
 const char *
 string_match(register const char *src, register const char *sub)

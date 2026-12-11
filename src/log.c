@@ -42,6 +42,7 @@
  */
 
 #include "config.h"
+#include "stderr_log.h"
 
 #include <stdio.h>
 #include <sys/types.h>
@@ -64,8 +65,8 @@ log2file(char *myfilename, char *format,...)
     va_start(args, format);
 
     if ((fp = fopen(myfilename, "a")) == NULL) {
-	fprintf(stderr, "Unable to open %s!\n", myfilename);
-	vfprintf(stderr, format, args);
+	stderr_log("Unable to open %s!\n", myfilename);
+	stderr_vlog(format, args);
     } else {
 	vfprintf(fp, format, args);
 	fprintf(fp, "\n");
@@ -87,9 +88,8 @@ log_status(char *format,...)
 
     *buf = '\0';
     if ((fp = fopen(LOG_STATUS, "a")) == NULL) {
-	fprintf(stderr, "Unable to open %s!\n", LOG_STATUS);
-	fprintf(stderr, "%.16s: ", ctime(&lt));
-	vfprintf(stderr, format, args);
+	stderr_log("Unable to open %s!\n", LOG_STATUS);
+	stderr_vlog(format, args);
     } else {
         format_time(buf, 32, "%Y-%m-%dT%H:%M:%S", localtime(&lt));
 	fprintf(fp, "%.32s ", buf);
@@ -107,8 +107,8 @@ log_conc(char *format,...)
 
     va_start(args, format);
     if ((conclog = fopen(LOG_CONC, "a")) == NULL) {
-	fprintf(stderr, "Unable to open %s!\n", LOG_CONC);
-	vfprintf(stderr, format, args);
+	stderr_log("Unable to open %s!\n", LOG_CONC);
+	stderr_vlog(format, args);
     } else {
 	vfprintf(conclog, format, args);
 	fclose(conclog);
@@ -124,8 +124,8 @@ log_muf(char *format,...)
 
     va_start(args, format);
     if ((muflog = fopen(LOG_MUF, "a")) == NULL) {
-	fprintf(stderr, "Unable to open %s!\n", LOG_MUF);
-	vfprintf(stderr, format, args);
+	stderr_log("Unable to open %s!\n", LOG_MUF);
+	stderr_vlog(format, args);
     } else {
 	vfprintf(muflog, format, args);
 	fclose(muflog);
@@ -146,9 +146,8 @@ log_gripe(char *format,...)
 
     *buf = '\0';
     if ((fp = fopen(LOG_GRIPE, "a")) == NULL) {
-	fprintf(stderr, "Unable to open %s!\n", LOG_GRIPE);
-	fprintf(stderr, "%.16s: ", ctime(&lt));
-	vfprintf(stderr, format, args);
+	stderr_log("Unable to open %s!\n", LOG_GRIPE);
+	stderr_vlog(format, args);
     } else {
         format_time(buf, 32, "%Y-%m-%dT%H:%M:%S", localtime(&lt));
 	fprintf(fp, "%.32s ", buf);
@@ -171,8 +170,8 @@ log_command(char *format,...)
 
     *buf = '\0';
     if ((fp = fopen(COMMAND_LOG, "a")) == NULL) {
-	fprintf(stderr, "Unable to open %s!\n", COMMAND_LOG);
-	vfprintf(stderr, format, args);
+	stderr_log("Unable to open %s!\n", COMMAND_LOG);
+	stderr_vlog(format, args);
     } else {
         format_time(buf, 32, "%Y-%m-%dT%H:%M:%S", localtime(&lt));
 	fprintf(fp, "%.32s ", buf);

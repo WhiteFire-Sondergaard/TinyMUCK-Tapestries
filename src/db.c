@@ -79,6 +79,7 @@
  */
 
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 
 #include <ctype.h>
@@ -726,7 +727,7 @@ do_peek(FILE * f)
 void fgets_or_abort(char *buf, int size, FILE *f)
 {
 	if (fgets(buf, size, f) == NULL) {
-		fprintf(stderr, "Fatal Error: Database is corrupt or truncated.\n");
+		stderr_log("Fatal Error: Database is corrupt or truncated.\n");
 		abort(); 
 	}
 }
@@ -945,7 +946,7 @@ get_new_line()
 
     new = (struct line *) malloc(sizeof(struct line));
     if (!new) {
-        fprintf(stderr, "get_new_line(): Out of memory!\n");
+        stderr_log("get_new_line(): Out of memory!\n");
         abort();
     }
     new->this_line = NULL;
@@ -1440,7 +1441,7 @@ db_read(FILE * f)
 #ifdef COMPRESS
 		init_compress_from_file(f);
 #else
-		fprintf(stderr, "This server is not compiled to read compressed databases.\n");
+		stderr_log("This server is not compiled to read compressed databases.\n");
 		return -1;
 #endif
 	    }
@@ -1459,7 +1460,7 @@ db_read(FILE * f)
 	    doing_deltas = 1;
 	}
 	if (doing_deltas && !db) {
-	    fprintf(stderr, "Can't read a deltas file without a dbfile.\n");
+	    stderr_log("Can't read a deltas file without a dbfile.\n");
 	    return -1;
 	}
 	free((void *) special);

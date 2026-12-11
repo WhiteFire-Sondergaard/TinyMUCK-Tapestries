@@ -50,6 +50,7 @@
  */
  
 #include "config.h"
+#include "stderr_log.h"
  
  
 #define BUFFER_LEN 16384	/* nice big buffer */
@@ -120,7 +121,7 @@ init_compress_from_file(FILE *dicto)
 		strcpy(dict[i++],line);
 	}
 	if (i < 4096) {
-	    fprintf(stderr, "Too few words in compression wordlist!  Aborting.\n");
+	    stderr_log("Too few words in compression wordlist!  Aborting.\n");
 	    exit(1);
 	}
 	clear_buffer();
@@ -146,7 +147,7 @@ init_compress(void)
  
 	if ((dicto = fopen(WORDLIST_FILE, "r")) == NULL)
 	{
-		fprintf(stderr, "Cannot open %s dictionary file.\n", WORDLIST_FILE);
+		stderr_log("Cannot open %s dictionary file.\n", WORDLIST_FILE);
 		exit(5);
 	}
 	init_compress_from_file(dicto);

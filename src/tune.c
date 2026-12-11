@@ -1,4 +1,5 @@
 #include "config.h"
+#include "stderr_log.h"
 #include "params.h"
 #include "db.h"
 #include "defaults.h"
@@ -622,7 +623,7 @@ tune_load_parms_from_file(FILE *f, dbref player, int cnt)
         if (feof(f) && !ferror(f)) {
             break;
         }
-        fprintf(stderr, "Fatal Error: Unable to read tuning parameters.\n");
+        stderr_log("Fatal Error: Unable to read tuning parameters.\n");
         abort();
         }
     } else {

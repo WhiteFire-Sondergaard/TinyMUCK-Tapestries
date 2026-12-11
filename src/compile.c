@@ -3,6 +3,7 @@
  */
 
 #include "copyright.h"
+#include "stderr_log.h"
 #include "config.h"
 
 #include "db.h"
@@ -1756,12 +1757,12 @@ free_prog(struct inst * c, int siz)
 
     if (c) {
 	if (DBFETCH(program)->sp.program.instances) {
-	    fprintf(stderr, "Freeing program %s with %d instances reported\n",
+	    stderr_log("Freeing program %s with %d instances reported\n",
 		   unparse_object(GOD, program), DBFETCH(program)->sp.program.instances);
 	}
 	i = scan_instances(program);
 	if (i) {
-	    fprintf(stderr, "Freeing program %s with %d instances found\n",
+	    stderr_log("Freeing program %s with %d instances found\n",
 		   unparse_object(GOD, program), i);
 	}
 	for (i = 0; i < siz; i++) {
@@ -1769,7 +1770,7 @@ free_prog(struct inst * c, int siz)
 		CLEAR(c+i);
 	    if (c[i].type == PROG_ADD) {
 		if (c[i].data.addr->links != 1) {
-		    fprintf(stderr, "Freeing address in %s with link count %d\n",
+		    stderr_log("Freeing address in %s with link count %d\n",
 			   unparse_object(GOD, program), c[i].data.addr->links);
 		}
 		free(c[i].data.addr);
