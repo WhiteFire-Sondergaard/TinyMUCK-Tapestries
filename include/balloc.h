@@ -1,6 +1,6 @@
 /*
   balloc(), bfree(), and balloc_fixed()
- 
+
   Block Memory Management Routines.
     balloc() and bfree() are snap-in replacements for malloc() and free().
     These routines are tuned to be efficient for applications that use
@@ -32,7 +32,7 @@
     void *balloc(int size)
         This will return a pointer to a space in memory that is at least
         size bytes long.
-    
+
     void *balloc_fixed(memblk **ptr, int items, int size)
         This will return a pointer to a space in memory that is exactly
         size bytes long.  ptr is the address of a memblk pointer, that
@@ -42,7 +42,7 @@
         items, for later balloc_fixed() calls.  You can request different
         sized blocks of data, but for efficiency, it is suggested that you
         use different ptr's for each data size.
-    
+
     int bfree(void *)
         This will mark a space in memory, that was previously allocated
         by balloc() or balloc_fixed(), to be unused, and available to be
@@ -51,10 +51,9 @@
         did not recognize that memory space as having been allocated by
         balloc() or balloc_fixed().
  */
- 
 
 /* Following are some tuning parameters you can set. */
- 
+
 /* The GRAIN specifies the quantum sizes of blocks that balloc() will create.
  * ie: a grain of 16 will only allocate chunks sized in multiples of 16.
  * Grains larger than 24 will probably waste memory. Always set GRAIN in
@@ -92,13 +91,11 @@
  */
 #define FREE_BLOCK_POOL 20
 
-
-
 struct memblock {
-    struct memblock *next;
-    struct memblock **prev;
-    struct memblock *hnext;
-    struct memblock **hprev;
+    struct memblock* next;
+    struct memblock** prev;
+    struct memblock* hnext;
+    struct memblock** hprev;
     short nextfree;
     short maxitems;
     short size;
@@ -107,10 +104,8 @@ struct memblock {
 };
 #define memblk struct memblock
 
-
-extern void *balloc_fixed(memblk **ptr, int items, int size);
-extern void *balloc(int size);
-extern void *reballoc(void *ptr, int newsize);
-extern void *cballoc(int nelems, int elsize);
-extern int bfree(void *ptr);
-
+extern void* balloc_fixed(memblk** ptr, int items, int size);
+extern void* balloc(int size);
+extern void* reballoc(void* ptr, int newsize);
+extern void* cballoc(int nelems, int elsize);
+extern int bfree(void* ptr);

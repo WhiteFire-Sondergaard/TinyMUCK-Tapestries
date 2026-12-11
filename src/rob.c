@@ -52,8 +52,7 @@
 #include "match.h"
 #include "externs.h"
 
-
-// void 
+// void
 // do_rob(dbref player, const char *what)
 // {
 //     dbref   thing;
@@ -101,7 +100,7 @@
 //     }
 // }
 
-// void 
+// void
 // do_kill(dbref player, const char *what, int cost)
 // {
 //     dbref   victim;
@@ -198,84 +197,82 @@
 //     }
 // }
 
-void 
-do_give(dbref player, const char *recipient, int amount)
+void do_give(dbref player, const char* recipient, int amount)
 {
-    dbref   who;
-    char    buf[BUFFER_LEN];
+    dbref who;
+    char buf[BUFFER_LEN];
     struct match_data md;
 
     /* do amount consistency check */
     if (amount < 0 && !Wizard(OWNER(player))) {
-	notify(player, "Try using the \"rob\" command.");
-	return;
+        notify(player, "Try using the \"rob\" command.");
+        return;
     } else if (amount == 0) {
-	notify_fmt(player, "You must specify a positive number of %s.",
-                   tp_pennies);
-	return;
+        notify_fmt(player, "You must specify a positive number of %s.",
+            tp_pennies);
+        return;
     }
     /* check recipient */
     init_match(player, recipient, TYPE_PLAYER, &md);
     match_neighbor(&md);
     match_me(&md);
     if (Wizard(OWNER(player))) {
-	match_player(&md);
-	match_absolute(&md);
+        match_player(&md);
+        match_absolute(&md);
     }
     switch (who = match_result(&md)) {
-	case NOTHING:
-	    notify(player, "Give to whom?");
-	    return;
-	case AMBIGUOUS:
-	    notify(player, "I don't know who you mean!");
-	    return;
-	default:
-	    if (!Wizard(OWNER(player))) {
-		if (Typeof(who) != TYPE_PLAYER) {
-		    notify(player, "You can only give to other players.");
-		    return;
-		} else if (DBFETCH(who)->sp.player.pennies + amount >
-                           tp_max_pennies) {
-		    notify_fmt(player,
-                               "That player doesn't need that many %s!",
-                               tp_pennies);
-		    return;
-		}
-	    }
-	    break;
+    case NOTHING:
+        notify(player, "Give to whom?");
+        return;
+    case AMBIGUOUS:
+        notify(player, "I don't know who you mean!");
+        return;
+    default:
+        if (!Wizard(OWNER(player))) {
+            if (Typeof(who) != TYPE_PLAYER) {
+                notify(player, "You can only give to other players.");
+                return;
+            } else if (DBFETCH(who)->sp.player.pennies + amount > tp_max_pennies) {
+                notify_fmt(player,
+                    "That player doesn't need that many %s!",
+                    tp_pennies);
+                return;
+            }
+        }
+        break;
     }
 
     /* try to do the give */
     if (!payfor(player, amount)) {
-	notify_fmt(player, "You don't have that many %s to give!", tp_pennies);
+        notify_fmt(player, "You don't have that many %s to give!", tp_pennies);
     } else {
-	/* he can do it */
-	switch (Typeof(who)) {
-	    case TYPE_PLAYER:
-		DBFETCH(who)->sp.player.pennies += amount;
-		sprintf(buf, "You give %d %s to %s.",
-			amount,
-			amount == 1 ? tp_penny : tp_pennies,
-			NAME(who));
-		notify(player, buf);
-		sprintf(buf, "%s gives you %d %s.",
-			NAME(player),
-			amount,
-			amount == 1 ? tp_penny : tp_pennies);
-		notify(who, buf);
-		break;
-	    case TYPE_THING:
-		DBFETCH(who)->sp.thing.value += amount;
-		sprintf(buf, "You change the value of %s to %d %s.",
-			NAME(who),
-			DBFETCH(who)->sp.thing.value,
-		    DBFETCH(who)->sp.thing.value == 1 ? tp_penny : tp_pennies);
-		notify(player, buf);
-		break;
-	    default:
-		notify_fmt(player, "You can't give %s to that!", tp_pennies);
-		break;
-	}
-	DBDIRTY(who);
+        /* he can do it */
+        switch (Typeof(who)) {
+        case TYPE_PLAYER:
+            DBFETCH(who)->sp.player.pennies += amount;
+            sprintf(buf, "You give %d %s to %s.",
+                amount,
+                amount == 1 ? tp_penny : tp_pennies,
+                NAME(who));
+            notify(player, buf);
+            sprintf(buf, "%s gives you %d %s.",
+                NAME(player),
+                amount,
+                amount == 1 ? tp_penny : tp_pennies);
+            notify(who, buf);
+            break;
+        case TYPE_THING:
+            DBFETCH(who)->sp.thing.value += amount;
+            sprintf(buf, "You change the value of %s to %d %s.",
+                NAME(who),
+                DBFETCH(who)->sp.thing.value,
+                DBFETCH(who)->sp.thing.value == 1 ? tp_penny : tp_pennies);
+            notify(player, buf);
+            break;
+        default:
+            notify_fmt(player, "You can't give %s to that!", tp_pennies);
+            break;
+        }
+        DBDIRTY(who);
     }
 }

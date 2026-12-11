@@ -8,10 +8,10 @@
 #include <time.h>
 #include <unistd.h>
 
-void log2file(char *filename, char *format, ...);
+void log2file(char* filename, char* format, ...);
 
 static void
-log_via_va_list(const char *format, ...)
+log_via_va_list(const char* format, ...)
 {
     va_list args;
 
@@ -20,10 +20,9 @@ log_via_va_list(const char *format, ...)
     va_end(args);
 }
 
-int
-main(void)
+int main(void)
 {
-    FILE *capture = tmpfile();
+    FILE* capture = tmpfile();
     int saved_stderr = dup(STDERR_FILENO);
     char *long_message, *output, *line;
     size_t len;
@@ -56,22 +55,34 @@ main(void)
     output[len] = '\0';
     line = output;
     while (*line) {
-        char *end = strchr(line, '\n');
+        char* end = strchr(line, '\n');
         assert(end && end - line >= 25);
         assert(line[4] == '-' && line[7] == '-' && line[10] == 'T');
         assert(line[13] == ':' && line[16] == ':');
         assert(strncmp(line + 19, "+0000 ", 6) == 0);
         count++;
-        if (count == 1) assert(strncmp(line + 25, "first line", 10) == 0);
-        if (count == 2) assert(strncmp(line + 25, "second", 6) == 0);
+        if (count == 1) {
+            assert(strncmp(line + 25, "first line", 10) == 0);
+        }
+        if (count == 2) {
+            assert(strncmp(line + 25, "second", 6) == 0);
+        }
         if (count == 3) {
-            char *error = strstr(line + 25, strerror(EIO));
+            char* error = strstr(line + 25, strerror(EIO));
             assert(error && error < end);
         }
-        if (count == 4) assert(strncmp(line + 25, "no trailing newline", 19) == 0);
-        if (count == 5) assert(end - (line + 25) == 10000);
-        if (count == 6) assert(strncmp(line + 25, "Unable to open ", 15) == 0);
-        if (count == 7) assert(strncmp(line + 25, "fallback message 42", 19) == 0);
+        if (count == 4) {
+            assert(strncmp(line + 25, "no trailing newline", 19) == 0);
+        }
+        if (count == 5) {
+            assert(end - (line + 25) == 10000);
+        }
+        if (count == 6) {
+            assert(strncmp(line + 25, "Unable to open ", 15) == 0);
+        }
+        if (count == 7) {
+            assert(strncmp(line + 25, "fallback message 42", 19) == 0);
+        }
         line = end + 1;
     }
     assert(count == 7);

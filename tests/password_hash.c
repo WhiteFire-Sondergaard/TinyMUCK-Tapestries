@@ -10,7 +10,7 @@
 #include <stdarg.h>
 
 static struct object objects[32];
-struct object *db = objects;
+struct object* db = objects;
 dbref db_top;
 dbref tp_player_start = 0;
 int tp_start_pennies = 50;
@@ -18,17 +18,15 @@ int tp_start_pennies = 50;
 static char notices[32][BUFFER_LEN];
 static int logged;
 
-int
-number(const char *value)
+int number(const char* value)
 {
-    char *end;
+    char* end;
 
     strtol(value, &end, 10);
     return end != value && *end == '\0';
 }
 
-dbref
-new_object(void)
+dbref new_object(void)
 {
     dbref object = db_top++;
 
@@ -40,22 +38,19 @@ new_object(void)
     return object;
 }
 
-void
-panic(const char *message)
+void panic(const char* message)
 {
     fprintf(stderr, "%s\n", message);
     abort();
 }
 
-int
-notify(dbref player, const char *message)
+int notify(dbref player, const char* message)
 {
     snprintf(notices[player], sizeof notices[player], "%s", message);
     return 1;
 }
 
-void
-log_status(char *format, ...)
+void log_status(char* format, ...)
 {
     char message[BUFFER_LEN];
     va_list args;
@@ -68,7 +63,7 @@ log_status(char *format, ...)
 }
 
 static dbref
-fixture_player(const char *name, int wizard, const char *hash)
+fixture_player(const char* name, int wizard, const char* hash)
 {
     dbref player = new_object();
 
@@ -81,9 +76,9 @@ fixture_player(const char *name, int wizard, const char *hash)
 }
 
 static void
-reject_hash(const char *hash)
+reject_hash(const char* hash)
 {
-    const char *old = DBFETCH(4)->sp.player.password;
+    const char* old = DBFETCH(4)->sp.player.password;
     dbref top = db_top;
     dbref contents = DBFETCH(tp_player_start)->contents;
     object_flag_type flags = FLAGS(4);
@@ -108,39 +103,39 @@ static void
 test_log_redaction(void)
 {
     static const struct {
-        const char *command;
-        const char *expected;
+        const char* command;
+        const char* expected;
     } cases[] = {
-        {"@password old-secret=new-secret", "@password [Password Redacted]"},
-        {"@Pa old-secret=new-secret", "@Pa [Password Redacted]"},
-        {"@password old-secret", "@password [Password Redacted]"},
-        {"@newpassword Victim=new-secret", "@newpassword Victim=[Password Redacted]"},
-        {"@pcreate Imported=new-secret", "@pcreate Imported=[Password Redacted]"},
-        {"@pcreate #hash Imported=$2b$12$hash-data",
-         "@pcreate #hash Imported=[Password Redacted]"},
-        {"@newpassword #hash Victim=$2b$12$hash-data",
-         "@newpassword #hash Victim=[Password Redacted]"},
-        {" \t!@Pc\t#hash Imported = new-secret",
-         " \t!@Pc\t#hash Imported =[Password Redacted]"},
-        {"@pcreate malformed-secret", "@pcreate [Password Redacted]"},
-        {"@newpassword Victim=", "@newpassword Victim=[Password Redacted]"},
-        {"@Ne Victim=new-secret", "@Ne Victim=[Password Redacted]"},
-        {"@force Wizard=@password old-secret=new-secret",
-         "@force Wizard=@password [Password Redacted]"},
-        {"@fo Wizard = !@pcreate #hash Imported=hash-data",
-         "@fo Wizard = !@pcreate #hash Imported=[Password Redacted]"},
-        {"@force Wizard=@force Wizard=@newpassword Victim=new-secret",
-         "@force Wizard=@force Wizard=@newpassword Victim=[Password Redacted]"},
-        {"say @password old=new", "say @password old=new"},
-        {"@pecho Victim=ordinary text", "@pecho Victim=ordinary text"},
-        {"@force Wizard=say ordinary text", "@force Wizard=say ordinary text"},
-        {"@password", "@password"},
-        {"", ""}
+        { "@password old-secret=new-secret", "@password [Password Redacted]" },
+        { "@Pa old-secret=new-secret", "@Pa [Password Redacted]" },
+        { "@password old-secret", "@password [Password Redacted]" },
+        { "@newpassword Victim=new-secret", "@newpassword Victim=[Password Redacted]" },
+        { "@pcreate Imported=new-secret", "@pcreate Imported=[Password Redacted]" },
+        { "@pcreate #hash Imported=$2b$12$hash-data",
+            "@pcreate #hash Imported=[Password Redacted]" },
+        { "@newpassword #hash Victim=$2b$12$hash-data",
+            "@newpassword #hash Victim=[Password Redacted]" },
+        { " \t!@Pc\t#hash Imported = new-secret",
+            " \t!@Pc\t#hash Imported =[Password Redacted]" },
+        { "@pcreate malformed-secret", "@pcreate [Password Redacted]" },
+        { "@newpassword Victim=", "@newpassword Victim=[Password Redacted]" },
+        { "@Ne Victim=new-secret", "@Ne Victim=[Password Redacted]" },
+        { "@force Wizard=@password old-secret=new-secret",
+            "@force Wizard=@password [Password Redacted]" },
+        { "@fo Wizard = !@pcreate #hash Imported=hash-data",
+            "@fo Wizard = !@pcreate #hash Imported=[Password Redacted]" },
+        { "@force Wizard=@force Wizard=@newpassword Victim=new-secret",
+            "@force Wizard=@force Wizard=@newpassword Victim=[Password Redacted]" },
+        { "say @password old=new", "say @password old=new" },
+        { "@pecho Victim=ordinary text", "@pecho Victim=ordinary text" },
+        { "@force Wizard=say ordinary text", "@force Wizard=say ordinary text" },
+        { "@password", "@password" },
+        { "", "" }
     };
     char command[BUFFER_LEN], output[BUFFER_LEN];
-    char small[1] = {'x'};
+    char small[1] = { 'x' };
     size_t i;
-    const char *result;
+    const char* result;
 
     for (i = 0; i < sizeof cases / sizeof *cases; i++) {
         strcpy(command, cases[i].command);
@@ -156,23 +151,22 @@ test_log_redaction(void)
     result = redact_password_command(command, output, sizeof output);
     assert(strlen(result) == sizeof output - 1);
     assert(!strcmp(result + strlen(result) - strlen("[Password Redacted]"),
-                   "[Password Redacted]"));
+        "[Password Redacted]"));
     assert(!strstr(result, "new-secret"));
     result = redact_password_command("@password old=new", small, sizeof small);
     assert(!strcmp(result, "[Password Redacted]") && small[0] == 'x');
 }
 
-int
-main(int argc, char **argv)
+int main(int argc, char** argv)
 {
-    static const char *prefixes[] = {"$2a$", "$2b$", "$2y$"};
-    static const char *invalid[] = {
+    static const char* prefixes[] = { "$2a$", "$2b$", "$2y$" };
+    static const char* invalid[] = {
         "", "plaintext", "*0", "*1", "abJnggxhB/yWI",
         "$1$salt$qJH7.N4xYta3aEG/dfqo/0", "$6$salt$invalid"
     };
-    const char *password = "registration-password";
+    const char* password = "registration-password";
     char hash[61], altered[64], setting[30];
-    const char *result;
+    const char* result;
     dbref created, top;
     int i, cost, before;
 
@@ -192,7 +186,7 @@ main(int argc, char **argv)
     for (i = 0; i < 3; i++) {
         for (cost = 10; cost <= 12; cost++) {
             snprintf(setting, sizeof setting, "%s%02d$......................",
-                     prefixes[i], cost);
+                prefixes[i], cost);
             result = crypt(password, setting);
             assert(result && strlen(result) == 60);
             strcpy(hash, result);
@@ -207,8 +201,9 @@ main(int argc, char **argv)
     assert(!check_password(4, "wrong-password"));
     assert(!check_password(4, hash)); /* A hash is not a login credential. */
 
-    for (i = 0; i < (int)(sizeof invalid / sizeof *invalid); i++)
+    for (i = 0; i < (int)(sizeof invalid / sizeof *invalid); i++) {
         reject_hash(invalid[i]);
+    }
     assert(!ok_password_hash(NULL));
     for (i = 0; i < 60; i++) {
         strcpy(altered, hash);
@@ -304,8 +299,8 @@ main(int argc, char **argv)
 
     clear_players();
     for (i = 1; i < db_top; i++) {
-        free((void *)NAME(i));
-        free((void *)DBFETCH(i)->sp.player.password);
+        free((void*)NAME(i));
+        free((void*)DBFETCH(i)->sp.player.password);
     }
     puts("password hash tests passed");
     return 0;

@@ -108,10 +108,8 @@
 /* Define if you have the socket library (-lsocket).  */
 /* #undef HAVE_LIBSOCKET */
 
-
 /* if tm_gmtoff is defined in time.h, define this */
 #define HAVE_TM_GMTOFF 1
 
 /* if tm_gmtoff is defined in sys/time.h, define this */
 #define HAVE_SYS_TM_GMTOFF 1
-

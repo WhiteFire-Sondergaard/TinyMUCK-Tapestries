@@ -6,8 +6,7 @@
 #include <string.h>
 #include <time.h>
 
-void
-stderr_vlog(const char *format, va_list args)
+void stderr_vlog(const char* format, va_list args)
 {
     int saved_errno = errno;
     char stack_buffer[4096], timestamp[40];
@@ -36,14 +35,14 @@ stderr_vlog(const char *format, va_list args)
         } else {
             message = stack_buffer;
             memcpy(stack_buffer + sizeof stack_buffer - sizeof " [truncated]",
-                   " [truncated]", sizeof " [truncated]");
+                " [truncated]", sizeof " [truncated]");
         }
     }
 
     now = time(NULL);
-    if (!localtime_r(&now, &tm) ||
-        !strftime(timestamp, sizeof timestamp, "%Y-%m-%dT%H:%M:%S%z", &tm))
+    if (!localtime_r(&now, &tm) || !strftime(timestamp, sizeof timestamp, "%Y-%m-%dT%H:%M:%S%z", &tm)) {
         snprintf(timestamp, sizeof timestamp, "time-unavailable");
+    }
 
     flockfile(stderr);
     line = message;
@@ -66,8 +65,7 @@ stderr_vlog(const char *format, va_list args)
     errno = saved_errno;
 }
 
-void
-stderr_log(const char *format, ...)
+void stderr_log(const char* format, ...)
 {
     va_list args;
 
@@ -76,14 +74,14 @@ stderr_log(const char *format, ...)
     va_end(args);
 }
 
-void
-stderr_perror(const char *message)
+void stderr_perror(const char* message)
 {
     int saved_errno = errno;
 
-    if (message && *message)
+    if (message && *message) {
         stderr_log("%s: %s", message, strerror(saved_errno));
-    else
+    } else {
         stderr_log("%s", strerror(saved_errno));
+    }
     errno = saved_errno;
 }

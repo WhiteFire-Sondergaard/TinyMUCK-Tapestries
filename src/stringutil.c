@@ -83,9 +83,9 @@ extern const char *uppercase, *lowercase;
 #define DOWNCASE(x) (tolower((x)))
 
 #ifdef COMPRESS
-extern const char *uncompress(const char *);
+extern const char* uncompress(const char*);
 
-#endif				/* COMPRESS */
+#endif /* COMPRESS */
 
 /*
  * routine to be used instead of strcasecmp() in a sorting routine
@@ -96,39 +96,55 @@ extern const char *uncompress(const char *);
  * Takes same params and returns same comparitive values as strcasecmp.
  * This ignores minus signs and is case insensitive.
  */
-int alphanum_compare(const char *t1, const char *s2)
+int alphanum_compare(const char* t1, const char* s2)
 {
     int n1, n2, cnt1, cnt2;
     const char *u1, *u2;
-    register const char *s1 = t1;
-  
-    while (*s1 && DOWNCASE(*s1) == DOWNCASE(*s2))
+    register const char* s1 = t1;
+
+    while (*s1 && DOWNCASE(*s1) == DOWNCASE(*s2)) {
         s1++, s2++;
-  
+    }
+
     /* if at a digit, compare number values instead of letters. */
     if (isdigit(*s1) && isdigit(*s2)) {
-        u1 = s1;  u2 = s2;
-        n1 = n2 = 0;  /* clear number values */
+        u1 = s1;
+        u2 = s2;
+        n1 = n2 = 0; /* clear number values */
         cnt1 = cnt2 = 0;
-  
+
         /* back up before zeros */
-	if (s1 > t1 && *s2 == '0') s1--, s2--;     /* curr chars are diff */
-        while (s1 > t1 && *s1 == '0') s1--, s2--;  /* prev chars are same */
-        if (!isdigit(*s1)) s1++, s2++;
-  
+        if (s1 > t1 && *s2 == '0') {
+            s1--, s2--; /* curr chars are diff */
+        }
+        while (s1 > t1 && *s1 == '0') {
+            s1--, s2--; /* prev chars are same */
+        }
+        if (!isdigit(*s1)) {
+            s1++, s2++;
+        }
+
         /* calculate number values */
-        while (isdigit(*s1)) cnt1++, n1 = (n1 * 10) + (*s1++ - '0');
-        while (isdigit(*s2)) cnt2++, n2 = (n2 * 10) + (*s2++ - '0');
-        
+        while (isdigit(*s1)) {
+            cnt1++, n1 = (n1 * 10) + (*s1++ - '0');
+        }
+        while (isdigit(*s2)) {
+            cnt2++, n2 = (n2 * 10) + (*s2++ - '0');
+        }
+
         /* if more digits than int can handle... */
         if (cnt1 > 8 || cnt2 > 8) {
-            if (cnt1 == cnt2) return (*u1 - *u2);  /* cmp chars if mag same */
-            return (cnt1 - cnt2);                  /* compare magnitudes */
+            if (cnt1 == cnt2) {
+                return (*u1 - *u2); /* cmp chars if mag same */
+            }
+            return (cnt1 - cnt2); /* compare magnitudes */
         }
-  
+
         /* if number not same, return count difference */
-        if (n1 && n2 && n1 != n2) return (n1 - n2);
-                                    
+        if (n1 && n2 && n1 != n2) {
+            return (n1 - n2);
+        }
+
         /* else, return difference of characters */
         return (*u1 - *u2);
     }
@@ -136,47 +152,56 @@ int alphanum_compare(const char *t1, const char *s2)
     return (DOWNCASE(*s1) - DOWNCASE(*s2));
 }
 
-int
-string_compare(register const char *s1, register const char *s2)
+int string_compare(register const char* s1, register const char* s2)
 {
-    while (*s1 && DOWNCASE(*s1) == DOWNCASE(*s2))
-	s1++, s2++;
+    while (*s1 && DOWNCASE(*s1) == DOWNCASE(*s2)) {
+        s1++, s2++;
+    }
 
     return (DOWNCASE(*s1) - DOWNCASE(*s2));
 }
 
-const char *
-exit_prefix(register const char *string, register const char *prefix)
+const char*
+exit_prefix(register const char* string, register const char* prefix)
 {
-    const char *p;
-    const char *s = string;
+    const char* p;
+    const char* s = string;
     while (*s) {
         p = prefix;
-	string = s;
-        while(*s && *p && DOWNCASE(*s) == DOWNCASE(*p)) {
-            s++; p++;
+        string = s;
+        while (*s && *p && DOWNCASE(*s) == DOWNCASE(*p)) {
+            s++;
+            p++;
         }
-	while (*s && isspace(*s)) s++;
+        while (*s && isspace(*s)) {
+            s++;
+        }
         if (!*p && (!*s || *s == EXIT_DELIMITER)) {
-	    return string;
+            return string;
         }
-        while(*s && (*s != EXIT_DELIMITER)) s++;
-        if (*s) s++;
-	while (*s && isspace(*s)) s++;
+        while (*s && (*s != EXIT_DELIMITER)) {
+            s++;
+        }
+        if (*s) {
+            s++;
+        }
+        while (*s && isspace(*s)) {
+            s++;
+        }
     }
     return 0;
 }
 
-int
-string_prefix(register const char *string, register const char *prefix)
+int string_prefix(register const char* string, register const char* prefix)
 {
-    while (*string && *prefix && DOWNCASE(*string) == DOWNCASE(*prefix))
-	string++, prefix++;
+    while (*string && *prefix && DOWNCASE(*string) == DOWNCASE(*prefix)) {
+        string++, prefix++;
+    }
     return *prefix == '\0';
 }
 
-const char *
-redact_password_command(const char *command, char *buffer, size_t size)
+const char*
+redact_password_command(const char* command, char* buffer, size_t size)
 {
     static const char redacted[] = "[Password Redacted]";
     const char *scan = command, *word, *args, *secret;
@@ -184,36 +209,42 @@ redact_password_command(const char *command, char *buffer, size_t size)
     size_t length;
 
     for (;;) {
-        while (isspace((unsigned char)*scan))
+        while (isspace((unsigned char)*scan)) {
             scan++;
-        if (*scan == OVERIDE_TOKEN)
+        }
+        if (*scan == OVERIDE_TOKEN) {
             scan++;
+        }
         word = scan;
-        while (*scan && !isspace((unsigned char)*scan))
+        while (*scan && !isspace((unsigned char)*scan)) {
             scan++;
+        }
         length = scan - word;
-        if (length < 3 || length >= sizeof name)
+        if (length < 3 || length >= sizeof name) {
             return command;
+        }
         memcpy(name, word, length);
         name[length] = '\0';
         args = scan;
-        while (isspace((unsigned char)*args))
+        while (isspace((unsigned char)*args)) {
             args++;
-        if (!*args)
+        }
+        if (!*args) {
             return command;
+        }
 
         /* Inspect forced commands too, before the outer command is logged. */
         if (string_prefix("@force", name)) {
             scan = strchr(args, ARG_DELIMITER);
-            if (!scan)
+            if (!scan) {
                 return command;
+            }
             scan++;
             continue;
         }
         if (string_prefix("@password", name)) {
             secret = args; /* Both the old and new passwords are confidential. */
-        } else if (string_prefix("@newpassword", name) ||
-                   string_prefix("@pcreate", name)) {
+        } else if (string_prefix("@newpassword", name) || string_prefix("@pcreate", name)) {
             secret = strchr(args, ARG_DELIMITER);
             secret = secret ? secret + 1 : args;
         } else {
@@ -222,30 +253,35 @@ redact_password_command(const char *command, char *buffer, size_t size)
         break;
     }
 
-    if (size < sizeof redacted)
+    if (size < sizeof redacted) {
         return redacted;
+    }
     length = secret - command;
-    if (length > size - sizeof redacted)
+    if (length > size - sizeof redacted) {
         length = size - sizeof redacted;
+    }
     memcpy(buffer, command, length);
     memcpy(buffer + length, redacted, sizeof redacted);
     return buffer;
 }
 
 /* accepts only nonempty matches starting at the beginning of a word */
-const char *
-string_match(register const char *src, register const char *sub)
+const char*
+string_match(register const char* src, register const char* sub)
 {
     if (*sub != '\0') {
-	while (*src) {
-	    if (string_prefix(src, sub))
-		return src;
-	    /* else scan to beginning of next word */
-	    while (*src && isalnum(*src))
-		src++;
-	    while (*src && !isalnum(*src))
-		src++;
-	}
+        while (*src) {
+            if (string_prefix(src, sub)) {
+                return src;
+            }
+            /* else scan to beginning of next word */
+            while (*src && isalnum(*src)) {
+                src++;
+            }
+            while (*src && !isalnum(*src)) {
+                src++;
+            }
+        }
     }
     return 0;
 }
@@ -263,31 +299,30 @@ string_match(register const char *src, register const char *sub)
  *                                Himself/Herself/Itself)
  * %n    for the player's name.
  */
-char   *
-pronoun_substitute(dbref player, const char *str)
+char* pronoun_substitute(dbref player, const char* str)
 {
-    char    c;
-    char    d;
-    char    prn[3];
+    char c;
+    char d;
+    char prn[3];
     static char buf[BUFFER_LEN * 2];
-    char    orig[BUFFER_LEN];
-    char   *result;
-    const char *self_sub = NULL;	/* self substitution code */
-    dbref   mywhere = player;
+    char orig[BUFFER_LEN];
+    char* result;
+    const char* self_sub = NULL; /* self substitution code */
+    dbref mywhere = player;
     int sex;
 
-    static const char *subjective[] = {"", "it",     "she",     "he",      "sie"};
-    static const char *possessive[] = {"", "its",    "her",     "his",     "hir"};
-    static const char *objective[] = {	"", "it",     "her",     "him",     "hir"};
-    static const char *reflexive[] = {	"", "itself", "herself", "himself", "hirself"};
-    static const char *absolute[] = {	"", "its",    "hers",    "his",     "hirs"};
+    static const char* subjective[] = { "", "it", "she", "he", "sie" };
+    static const char* possessive[] = { "", "its", "her", "his", "hir" };
+    static const char* objective[] = { "", "it", "her", "him", "hir" };
+    static const char* reflexive[] = { "", "itself", "herself", "himself", "hirself" };
+    static const char* absolute[] = { "", "its", "hers", "his", "hirs" };
 
     prn[0] = '%';
     prn[2] = '\0';
 
 #ifdef COMPRESS
     str = uncompress(str);
-#endif				/* COMPRESS */
+#endif /* COMPRESS */
 
     strcpy(orig, str);
     str = orig;
@@ -295,22 +330,20 @@ pronoun_substitute(dbref player, const char *str)
     sex = genderof(player);
     result = buf;
     while (*str) {
-	if (*str == '%') {
-	    *result = '\0';
-	    prn[1] = c = *(++str);
-	    if (c == '%') {
-		*(result++) = '%';
-		str++;
+        if (*str == '%') {
+            *result = '\0';
+            prn[1] = c = *(++str);
+            if (c == '%') {
+                *(result++) = '%';
+                str++;
             } else if (!c) { /* 11/24/2003 WhiteFire String ends in % */
                 return buf;
-	    } else {
-		mywhere = player;
-		d = (isupper(c)) ? c : toupper(c);
+            } else {
+                mywhere = player;
+                d = (isupper(c)) ? c : toupper(c);
 
-		if (d != 'N' && d != 'n')
-		{
-                    if (d == 'A' || d == 'S' || d == 'O' ||
-                        d == 'P' || d == 'R') {
+                if (d != 'N' && d != 'n') {
+                    if (d == 'A' || d == 'S' || d == 'O' || d == 'P' || d == 'R') {
 #ifdef COMPRESS
                         self_sub = uncompress(get_property_class(mywhere, prn));
 #else
@@ -323,95 +356,97 @@ pronoun_substitute(dbref player, const char *str)
                         self_sub = envpropstr(&mywhere, prn);
 #endif
                     }
-		}
+                }
 
-		if (self_sub) {
-		    if (((result - buf) + strlen(self_sub)) > (BUFFER_LEN - 2))
-			return buf;
-		    strcat(result, self_sub);
-		    if (isupper(prn[1]) && islower(*result))
-			*result = toupper(*result);
-		    result += strlen(result);
-		    str++;
-		} else if (sex == GENDER_UNASSIGNED) {
-		    switch (c) {
-			case 'n':
-			case 'N':
-			case 'o':
-			case 'O':
-			case 's':
-			case 'S':
-			case 'r':
-			case 'R':
-			    strcat(result, PNAME(player));
-			    break;
-			case 'a':
-			case 'A':
-			case 'p':
-			case 'P':
-			    strcat(result, PNAME(player));
-			    strcat(result, "'s");
-			    break;
-			default:
-			    result[0] = *str;
-			    result[1] = 0;
-			    break;
-		    }
-		    str++;
-		    result += strlen(result);
-		    if ((result - buf) > (BUFFER_LEN - 2)) {
-			buf[BUFFER_LEN - 1] = '\0';
-			return buf;
-		    }
-		} else {
-		    switch (c) {
-			case 'a':
-			case 'A':
-			    strcat(result, absolute[sex]);
-			    break;
-			case 's':
-			case 'S':
-			    strcat(result, subjective[sex]);
-			    break;
-			case 'p':
-			case 'P':
-			    strcat(result, possessive[sex]);
-			    break;
-			case 'o':
-			case 'O':
-			    strcat(result, objective[sex]);
-			    break;
-			case 'r':
-			case 'R':
-			    strcat(result, reflexive[sex]);
-			    break;
-			case 'n':
-			case 'N':
-			    strcat(result, PNAME(player));
-			    break;
-			default:
-			    result[0] = *str;
-			    result[1] = 0;
-			    break;
-		    }
-		    if (isupper(c) && islower(*result)) {
-			*result = toupper(*result);
-		    }
-		    result += strlen(result);
-		    str++;
-		    if ((result - buf) > (BUFFER_LEN - 2)) {
-			buf[BUFFER_LEN - 1] = '\0';
-			return buf;
-		    }
-		}
-	    }
-	} else {
-	    if ((result - buf) > (BUFFER_LEN - 2)) {
-		buf[BUFFER_LEN - 1] = '\0';
-		return buf;
-	    }
-	    *result++ = *str++;
-	}
+                if (self_sub) {
+                    if (((result - buf) + strlen(self_sub)) > (BUFFER_LEN - 2)) {
+                        return buf;
+                    }
+                    strcat(result, self_sub);
+                    if (isupper(prn[1]) && islower(*result)) {
+                        *result = toupper(*result);
+                    }
+                    result += strlen(result);
+                    str++;
+                } else if (sex == GENDER_UNASSIGNED) {
+                    switch (c) {
+                    case 'n':
+                    case 'N':
+                    case 'o':
+                    case 'O':
+                    case 's':
+                    case 'S':
+                    case 'r':
+                    case 'R':
+                        strcat(result, PNAME(player));
+                        break;
+                    case 'a':
+                    case 'A':
+                    case 'p':
+                    case 'P':
+                        strcat(result, PNAME(player));
+                        strcat(result, "'s");
+                        break;
+                    default:
+                        result[0] = *str;
+                        result[1] = 0;
+                        break;
+                    }
+                    str++;
+                    result += strlen(result);
+                    if ((result - buf) > (BUFFER_LEN - 2)) {
+                        buf[BUFFER_LEN - 1] = '\0';
+                        return buf;
+                    }
+                } else {
+                    switch (c) {
+                    case 'a':
+                    case 'A':
+                        strcat(result, absolute[sex]);
+                        break;
+                    case 's':
+                    case 'S':
+                        strcat(result, subjective[sex]);
+                        break;
+                    case 'p':
+                    case 'P':
+                        strcat(result, possessive[sex]);
+                        break;
+                    case 'o':
+                    case 'O':
+                        strcat(result, objective[sex]);
+                        break;
+                    case 'r':
+                    case 'R':
+                        strcat(result, reflexive[sex]);
+                        break;
+                    case 'n':
+                    case 'N':
+                        strcat(result, PNAME(player));
+                        break;
+                    default:
+                        result[0] = *str;
+                        result[1] = 0;
+                        break;
+                    }
+                    if (isupper(c) && islower(*result)) {
+                        *result = toupper(*result);
+                    }
+                    result += strlen(result);
+                    str++;
+                    if ((result - buf) > (BUFFER_LEN - 2)) {
+                        buf[BUFFER_LEN - 1] = '\0';
+                        return buf;
+                    }
+                }
+            }
+        } else {
+            if ((result - buf) > (BUFFER_LEN - 2)) {
+                buf[BUFFER_LEN - 1] = '\0';
+                return buf;
+            }
+            *result++ = *str++;
+        }
     }
     *result = '\0';
     return buf;
@@ -419,17 +454,17 @@ pronoun_substitute(dbref player, const char *str)
 
 #ifndef MALLOC_PROFILING
 
-char   *
-alloc_string(const char *string)
+char* alloc_string(const char* string)
 {
-    char   *s;
+    char* s;
 
     /* NULL, "" -> NULL */
-    if (!string || !*string)
-	return 0;
+    if (!string || !*string) {
+        return 0;
+    }
 
-    if ((s = (char *) malloc(strlen(string) + 1)) == 0) {
-	abort();
+    if ((s = (char*)malloc(strlen(string) + 1)) == 0) {
+        abort();
     }
     strcpy(s, string);
     return s;
@@ -437,278 +472,296 @@ alloc_string(const char *string)
 
 #endif
 
-struct shared_string *
-alloc_prog_string(const char *s)
+struct shared_string*
+alloc_prog_string(const char* s)
 {
-    struct shared_string *ss;
-    int     length;
+    struct shared_string* ss;
+    int length;
 
-    if (s == NULL || *s == '\0')
-	return (NULL);
+    if (s == NULL || *s == '\0') {
+        return (NULL);
+    }
 
     length = strlen(s);
-    if ((ss = (struct shared_string *)
-	 malloc(sizeof(struct shared_string) + length)) == NULL)
-	abort();
+    if ((ss = (struct shared_string*)
+                malloc(sizeof(struct shared_string) + length))
+        == NULL) {
+        abort();
+    }
     ss->links = 1;
     ss->length = length;
     bcopy(s, ss->data, ss->length + 1);
     return (ss);
 }
 
-
 #if !defined(MALLOC_PROFILING)
-char   *
-string_dup(const char *s)
+char* string_dup(const char* s)
 {
-    char   *p;
+    char* p;
 
-    p = (char *) malloc(1 + strlen(s));
-    if (p)
-	(void) strcpy(p, s);
+    p = (char*)malloc(1 + strlen(s));
+    if (p) {
+        (void)strcpy(p, s);
+    }
     return (p);
 }
 #endif
 
-
-
-char *
-intostr(int i)
+char* intostr(int i)
 {
     static char num[16];
     int j, k;
-    char *ptr2;
+    char* ptr2;
 
     k = i;
-    ptr2 = num+14;
+    ptr2 = num + 14;
     num[15] = '\0';
-    if (i < 0) i = -i;
-    while (i) {
-	j = i % 10;
-	*ptr2-- = '0' + j;
-	i /= 10;
+    if (i < 0) {
+        i = -i;
     }
-    if (!k) *ptr2-- = '0';
-    if (k < 0) *ptr2-- = '-';
+    while (i) {
+        j = i % 10;
+        *ptr2-- = '0' + j;
+        i /= 10;
+    }
+    if (!k) {
+        *ptr2-- = '0';
+    }
+    if (k < 0) {
+        *ptr2-- = '-';
+    }
     return (++ptr2);
 }
 
-const char *
+const char*
 name_mangle(dbref obj)
 {
 #if defined(ANONYMITY)
     static char pad[32];
-    PropPtr	p;
+    PropPtr p;
 
-    if(!(p=get_property(obj, "@fakename")) || PropType(p)!=PROP_STRTYP)
-	return db[obj].name;
+    if (!(p = get_property(obj, "@fakename")) || PropType(p) != PROP_STRTYP) {
+        return db[obj].name;
+    }
     sprintf(pad, "\001%s\002", l64a(obj));
     return pad;
 #else
-	return db[obj].name;
+    return db[obj].name;
 #endif
 }
 
-const char *unmangle(dbref player, const char *s)
+const char* unmangle(dbref player, const char* s)
 {
 #if defined(ANONYMITY)
-    char	in[16384];
-    static char	buf[16384];
-    char	pad[1024];
-    char	*ptr, *src, *name;
-    dbref	is;
-    PropPtr	p;
+    char in[16384];
+    static char buf[16384];
+    char pad[1024];
+    char *ptr, *src, *name;
+    dbref is;
+    PropPtr p;
 
-    if(!s)
-	return s;
+    if (!s) {
+        return s;
+    }
 
     strcpy(in, s);
     ptr = buf;
     src = in;
     *ptr = 0;
 
-    while(name = strchr(src, 1))
-    {
-	*(name++) = 0;
-	strcpy(ptr, src);
-	if(src = strchr(name, 2))
-	   *(src++) = 0;
-        else
-	   src = name+strlen(name);
+    while (name = strchr(src, 1)) {
+        *(name++) = 0;
+        strcpy(ptr, src);
+        if (src = strchr(name, 2)) {
+            *(src++) = 0;
+        } else {
+            src = name + strlen(name);
+        }
 
-	is = a64l(name);
-	strcpy(pad, "@knows/");
-	strcat(pad, NAME(is));
+        is = a64l(name);
+        strcpy(pad, "@knows/");
+        strcat(pad, NAME(is));
 
-	if((p=get_property(is, "@disguise")) && PropType(p)==PROP_STRTYP) {
+        if ((p = get_property(is, "@disguise")) && PropType(p) == PROP_STRTYP) {
 #ifdef DISKBASE
-	    propfetch(is, p);
+            propfetch(is, p);
 #endif
-	    strcpy(pad, uncompress(PropDataStr(p)));
-	} else if((p=get_property(player, pad)) && PropType(p)==PROP_STRTYP) {
+            strcpy(pad, uncompress(PropDataStr(p)));
+        } else if ((p = get_property(player, pad)) && PropType(p) == PROP_STRTYP) {
 #ifdef DISKBASE
-	    propfetch(player, p);
+            propfetch(player, p);
 #endif
-	    strcpy(pad, uncompress(PropDataStr(p)));
-	} else if((p=get_property(is,"@fakename"))&&PropType(p)==PROP_STRTYP) {
+            strcpy(pad, uncompress(PropDataStr(p)));
+        } else if ((p = get_property(is, "@fakename")) && PropType(p) == PROP_STRTYP) {
 #ifdef DISKBASE
-	    propfetch(is, p);
+            propfetch(is, p);
 #endif
-	    strcpy(pad, uncompress(PropDataStr(p)));
-	else
-	    strcpy(pad, NAME(is));
+            strcpy(pad, uncompress(PropDataStr(p)));
+            else strcpy(pad, NAME(is));
 
-	strcat(ptr, pad);
-	ptr += strlen(ptr);
-    }
+            strcat(ptr, pad);
+            ptr += strlen(ptr);
+        }
 
-    strcat(ptr, src);
+        strcat(ptr, src);
 
-    return buf;
+        return buf;
 #else
     return s;
 #endif
-}
+    }
 
-
-
-/*
- * Encrypt one string with another one.
- */
+    /*
+     * Encrypt one string with another one.
+     */
 
 #define CHARCOUNT 96
 
-static char enarr[256];
-static int charset_count[] = {96, 0};
-static int initialized_crypt = 0;
+    static char enarr[256];
+    static int charset_count[] = { 96, 0 };
+    static int initialized_crypt = 0;
 
-void
-init_crypt(void)
-{
-    int i;
-    for (i = 0; i <= 255; i++) enarr[i] = (char) i;
-    for (i = 'A'; i <= 'M'; i++) enarr[i] = (char)enarr[i] + 13;
-    for (i = 'N'; i <= 'Z'; i++) enarr[i] = (char)enarr[i] - 13;
-    enarr['\r'] = 127;
-    enarr[127] = '\r';
-    initialized_crypt = 1;
-}
-
-
-const char *
-strencrypt(const char *data, const char *key)
-{
-    static char linebuf[BUFFER_LEN];
-    char buf[BUFFER_LEN + 8];
-    const char *cp;
-    unsigned char *ptr;
-    unsigned char *ups;
-    const unsigned char *upt;
-    int linelen;
-    int count;
-    int seed, seed2, seed3;
-    int limit = BUFFER_LEN;
-    int result;
-
-    if (!initialized_crypt)
-        init_crypt();
-
-    seed = 0;
-    for (cp = key; *cp; cp++)
-	seed = ((((*cp) ^ seed) + 170) % 192);
-
-    seed2 = 0;
-    for (cp = data; *cp; cp++)
-	seed2 = ((((*cp) ^ seed2) + 21) & 0xff);
-    seed3 = seed2 = ((seed2 ^ (seed ^ (RANDOM() >> 24))) & 0x3f);
-
-    count = seed + 11;
-    for (upt = data, ups = buf, cp = key; *upt; upt++) {
-	count = (((*cp) ^ count) + (seed ^ seed2)) & 0xff;
-	seed2 = ((seed2 + 1) & 0x3f);
-	if (!*(++cp)) cp = key;
-	result = (enarr[*upt] - (32 - (CHARCOUNT - 96))) + count + seed;
-	*ups = enarr[(result % CHARCOUNT) + (32 - (CHARCOUNT - 96))];
-	count = (((*upt) ^ count) + seed) & 0xff;
-	ups++;
-    }
-    *ups++ = '\0';
-
-    ptr = linebuf;
-
-    linelen = strlen(data);
-    *ptr++ = (' ' + 1);
-    *ptr++ = (' ' + seed3);
-    limit--;
-    limit--;
-
-    for(cp = buf; cp < &buf[linelen]; cp++){
-	limit--;
-	if (limit < 0) break;
-	*ptr++ = *cp;
-    }
-    *ptr++ = '\0';
-    return linebuf;
-}
-
-
-
-const char *
-strdecrypt(const char *data, const char *key)
-{
-    char linebuf[BUFFER_LEN];
-    static char buf[BUFFER_LEN];
-    const char *cp;
-    //unsigned char *ptr;
-    unsigned char *ups;
-    const unsigned char *upt;
-    // int linelen;
-    int outlen;
-    int count;
-    int seed, seed2;
-    int result;
-    int chrcnt;
-
-    if (!initialized_crypt)
-        init_crypt();
-
-    // ptr = linebuf;
-
-    if ((data[0] - ' ') < 1 || (data[0] - ' ') > 1) {
-        return "";
+    void
+    init_crypt(void)
+    {
+        int i;
+        for (i = 0; i <= 255; i++) {
+            enarr[i] = (char)i;
+        }
+        for (i = 'A'; i <= 'M'; i++) {
+            enarr[i] = (char)enarr[i] + 13;
+        }
+        for (i = 'N'; i <= 'Z'; i++) {
+            enarr[i] = (char)enarr[i] - 13;
+        }
+        enarr['\r'] = 127;
+        enarr[127] = '\r';
+        initialized_crypt = 1;
     }
 
-    // linelen = strlen(data);
-    chrcnt = charset_count[(data[0] - ' ') - 1];
-    seed2 = (data[1] - ' ');
+    const char*
+    strencrypt(const char* data, const char* key)
+    {
+        static char linebuf[BUFFER_LEN];
+        char buf[BUFFER_LEN + 8];
+        const char* cp;
+        unsigned char* ptr;
+        unsigned char* ups;
+        const unsigned char* upt;
+        int linelen;
+        int count;
+        int seed, seed2, seed3;
+        int limit = BUFFER_LEN;
+        int result;
 
-    strcpy(linebuf, data + 2);
+        if (!initialized_crypt) {
+            init_crypt();
+        }
 
-    seed = 0;
-    for (cp = key; *cp; cp++)
-	seed = (((*cp) ^ seed) + 170) % 192;
+        seed = 0;
+        for (cp = key; *cp; cp++) {
+            seed = ((((*cp) ^ seed) + 170) % 192);
+        }
 
-    count = seed + 11;
-    outlen = strlen(linebuf);
-    upt = linebuf;
-    ups = buf;
-    cp = key;
-    while ((const char *)upt < &linebuf[outlen]) {
-	count = (((*cp) ^ count) + (seed ^ seed2)) & 0xff;
-	if (!*(++cp)) cp = key;
-	seed2 = ((seed2 + 1) & 0x3f);
+        seed2 = 0;
+        for (cp = data; *cp; cp++) {
+            seed2 = ((((*cp) ^ seed2) + 21) & 0xff);
+        }
+        seed3 = seed2 = ((seed2 ^ (seed ^ (RANDOM() >> 24))) & 0x3f);
 
-	result = (enarr[*upt] - (32 - (chrcnt - 96))) - (count + seed);
-	while (result < 0) result += chrcnt;
-	*ups = enarr[result + (32 - (chrcnt - 96))];
+        count = seed + 11;
+        for (upt = data, ups = buf, cp = key; *upt; upt++) {
+            count = (((*cp) ^ count) + (seed ^ seed2)) & 0xff;
+            seed2 = ((seed2 + 1) & 0x3f);
+            if (!*(++cp)) {
+                cp = key;
+            }
+            result = (enarr[*upt] - (32 - (CHARCOUNT - 96))) + count + seed;
+            *ups = enarr[(result % CHARCOUNT) + (32 - (CHARCOUNT - 96))];
+            count = (((*upt) ^ count) + seed) & 0xff;
+            ups++;
+        }
+        *ups++ = '\0';
 
-	count = (((*ups) ^ count) + seed) & 0xff;
-	ups++; upt++;
+        ptr = linebuf;
+
+        linelen = strlen(data);
+        *ptr++ = (' ' + 1);
+        *ptr++ = (' ' + seed3);
+        limit--;
+        limit--;
+
+        for (cp = buf; cp < &buf[linelen]; cp++) {
+            limit--;
+            if (limit < 0) {
+                break;
+            }
+            *ptr++ = *cp;
+        }
+        *ptr++ = '\0';
+        return linebuf;
     }
-    *ups++ = '\0';
 
-    return buf;
-}
+    const char*
+    strdecrypt(const char* data, const char* key)
+    {
+        char linebuf[BUFFER_LEN];
+        static char buf[BUFFER_LEN];
+        const char* cp;
+        // unsigned char *ptr;
+        unsigned char* ups;
+        const unsigned char* upt;
+        // int linelen;
+        int outlen;
+        int count;
+        int seed, seed2;
+        int result;
+        int chrcnt;
 
+        if (!initialized_crypt) {
+            init_crypt();
+        }
 
+        // ptr = linebuf;
 
+        if ((data[0] - ' ') < 1 || (data[0] - ' ') > 1) {
+            return "";
+        }
+
+        // linelen = strlen(data);
+        chrcnt = charset_count[(data[0] - ' ') - 1];
+        seed2 = (data[1] - ' ');
+
+        strcpy(linebuf, data + 2);
+
+        seed = 0;
+        for (cp = key; *cp; cp++) {
+            seed = (((*cp) ^ seed) + 170) % 192;
+        }
+
+        count = seed + 11;
+        outlen = strlen(linebuf);
+        upt = linebuf;
+        ups = buf;
+        cp = key;
+        while ((const char*)upt < &linebuf[outlen]) {
+            count = (((*cp) ^ count) + (seed ^ seed2)) & 0xff;
+            if (!*(++cp)) {
+                cp = key;
+            }
+            seed2 = ((seed2 + 1) & 0x3f);
+
+            result = (enarr[*upt] - (32 - (chrcnt - 96))) - (count + seed);
+            while (result < 0) {
+                result += chrcnt;
+            }
+            *ups = enarr[result + (32 - (chrcnt - 96))];
+
+            count = (((*ups) ^ count) + seed) & 0xff;
+            ups++;
+            upt++;
+        }
+        *ups++ = '\0';
+
+        return buf;
+    }

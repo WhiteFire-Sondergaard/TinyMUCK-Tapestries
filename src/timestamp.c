@@ -3,9 +3,7 @@
 #include "db.h"
 #include "tune.h"
 
-
-void 
-ts_newobject(struct object * thing)
+void ts_newobject(struct object* thing)
 {
     time_t now = current_systime;
 
@@ -15,30 +13,31 @@ ts_newobject(struct object * thing)
     thing->ts.usecount = 0;
 }
 
-void 
-ts_useobject(dbref thing)
+void ts_useobject(dbref thing)
 {
-    if (thing == NOTHING)
-	return;
+    if (thing == NOTHING) {
+        return;
+    }
     DBFETCH(thing)->ts.lastused = current_systime;
     DBFETCH(thing)->ts.usecount++;
     DBDIRTY(thing);
-    if (Typeof(thing) == TYPE_ROOM)
-	ts_useobject(DBFETCH(thing)->location);
+    if (Typeof(thing) == TYPE_ROOM) {
+        ts_useobject(DBFETCH(thing)->location);
+    }
 }
 
-void 
-ts_lastuseobject(dbref thing)
+void ts_lastuseobject(dbref thing)
 {
-    if (thing == NOTHING)
-	return;
+    if (thing == NOTHING) {
+        return;
+    }
     DBSTORE(thing, ts.lastused, current_systime);
-    if (Typeof(thing) == TYPE_ROOM)
-	ts_lastuseobject(DBFETCH(thing)->location);
+    if (Typeof(thing) == TYPE_ROOM) {
+        ts_lastuseobject(DBFETCH(thing)->location);
+    }
 }
 
-void 
-ts_modifyobject(dbref thing)
+void ts_modifyobject(dbref thing)
 {
     DBSTORE(thing, ts.modified, current_systime);
 }

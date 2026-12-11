@@ -5,7 +5,7 @@
  *
  * Portions of this header file are copyright of Regents of U of California.
  * This file is being distributed along with a copy of the Berkeley software
- * agreement. 
+ * agreement.
  *
  */
 
@@ -36,8 +36,7 @@ char	*index();
 char	*rindex();
 */
 
-const char*	name_mangle();
-const char*	unmangle();
-const char*	strencrypt(const char *, const char *);
-const char*	strdecrypt(const char *, const char *);
-
+const char* name_mangle();
+const char* unmangle();
+const char* strencrypt(const char*, const char*);
+const char* strdecrypt(const char*, const char*);

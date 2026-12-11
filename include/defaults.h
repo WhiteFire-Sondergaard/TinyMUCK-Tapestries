@@ -1,9 +1,8 @@
-#define DUMPWARN_MESG   "## Game will pause to save the database in a few minutes. ##"
-#define DELTAWARN_MESG  "## Game will pause to save changed objects in a few minutes. ##"
+#define DUMPWARN_MESG "## Game will pause to save the database in a few minutes. ##"
+#define DELTAWARN_MESG "## Game will pause to save changed objects in a few minutes. ##"
 #define DUMPDELTAS_MESG "## Saving changed objects ##"
-#define DUMPING_MESG    "## Pausing to save database. This may take a while. ##"
-#define DUMPDONE_MESG   "## Save complete. ##"
-
+#define DUMPING_MESG "## Pausing to save database. This may take a while. ##"
+#define DUMPDONE_MESG "## Save complete. ##"
 
 /* Change this to the name of your muck.  ie: FurryMUCK, or Tapestries */
 #define MUCKNAME "NoNameMUCK"
@@ -28,7 +27,6 @@
 
 /*  Boot idle players?  */
 #define IDLEBOOT 1
-
 
 /* Limit max number of players to allow connected?  (wizards are immune) */
 #define PLAYERMAX 0
@@ -55,7 +53,6 @@
 #define MONOLITHIC_INTERVAL TIME_DAY(1) /* max time between full dumps */
 #define CLEAN_INTERVAL TIME_MINUTE(15) /* time between unused obj purges */
 
-
 /* Enables sending of updates to an RWHO server. */
 #define RWHO 0
 
@@ -68,28 +65,26 @@
 #define MAX_OBJECT_ENDOWMENT 100
 
 /* minimum costs for various things */
-#define OBJECT_COST 10          /* Amount it costs to make an object    */
-#define EXIT_COST 1             /* Amount it costs to make an exit      */
-#define LINK_COST 1             /* Amount it costs to make a link       */
-#define ROOM_COST 10            /* Amount it costs to dig a room        */
-#define LOOKUP_COST 0           /* cost to do a scan                    */
-#define MAX_PENNIES 10000       /* amount at which temple gets cheap    */
-#define PENNY_RATE 8            /* 1/chance of getting a penny per room */
-#define START_PENNIES 50        /* # of pennies a player's created with */
+#define OBJECT_COST 10 /* Amount it costs to make an object    */
+#define EXIT_COST 1 /* Amount it costs to make an exit      */
+#define LINK_COST 1 /* Amount it costs to make a link       */
+#define ROOM_COST 10 /* Amount it costs to dig a room        */
+#define LOOKUP_COST 0 /* cost to do a scan                    */
+#define MAX_PENNIES 10000 /* amount at which temple gets cheap    */
+#define PENNY_RATE 8 /* 1/chance of getting a penny per room */
+#define START_PENNIES 50 /* # of pennies a player's created with */
 
 /* costs of kill command */
-#define KILL_BASE_COST 100      /* prob = expenditure/KILL_BASE_COST    */
-#define KILL_MIN_COST 10        /* minimum amount needed to kill        */
-#define KILL_BONUS 50           /* amount of "insurance" paid to victim */
+#define KILL_BASE_COST 100 /* prob = expenditure/KILL_BASE_COST    */
+#define KILL_MIN_COST 10 /* minimum amount needed to kill        */
+#define KILL_BONUS 50 /* amount of "insurance" paid to victim */
 
-
-#define MAX_DELTA_OBJS 20  /* max %age of objs changed before a full dump */
+#define MAX_DELTA_OBJS 20 /* max %age of objs changed before a full dump */
 
 /* player spam input limiters */
-#define COMMAND_BURST_SIZE 500  /* commands allowed per user in a burst */
-#define COMMANDS_PER_TIME 2     /* commands per time slice after burst  */
-#define COMMAND_TIME_MSEC 1000  /* time slice length in milliseconds    */
-
+#define COMMAND_BURST_SIZE 500 /* commands allowed per user in a burst */
+#define COMMANDS_PER_TIME 2 /* commands per time slice after burst  */
+#define COMMAND_TIME_MSEC 1000 /* time slice length in milliseconds    */
 
 /* Max %of db in unchanged objects allowed to be loaded.  Generally 5% */
 /* This is only needed if you defined DISKBASED in config.h */
@@ -104,17 +99,14 @@
 /* Max # of instrs in uninterruptable muf programs before timeout. */
 #define MAX_INSTR_COUNT 20000
 
-
 /* INSTR_SLICE is the number of instructions to run before forcing a
  * context switch to the next waiting muf program.  This is for the
  * multitasking interpreter.
  */
 #define INSTR_SLICE 2000
 
-
 /* Max # of instrs in uninterruptable programs before timeout. */
 #define MPI_MAX_COMMANDS 2048
-
 
 /* PAUSE_MIN is the minimum time in milliseconds the server will pause
  * in select() between player input/output servicings.  Larger numbers
@@ -128,13 +120,7 @@
  */
 #define FREE_FRAMES_POOL 8
 
-
-
-
-#define PLAYER_START ((dbref) 0)  /* room number of player start location */
-
-
-
+#define PLAYER_START ((dbref)0) /* room number of player start location */
 
 /* Use gethostbyaddr() for hostnames in logs and the wizard WHO list. */
 #define HOSTNAMES 0
@@ -247,4 +233,3 @@
 
 /* Define to 0 to prevent diskbasing of property values, or to 1 to allow. */
 #define DISKBASE_PROPVALS 1
-

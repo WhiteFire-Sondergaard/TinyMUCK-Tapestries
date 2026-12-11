@@ -9,8 +9,8 @@
 #define SIZE_HASH_SIZE (100000)
 
 struct queue_node {
-    struct queue_node *next;
-    struct queue_node *prev;
+    struct queue_node* next;
+    struct queue_node* prev;
     int count;
     int spcount;
     int val;
@@ -18,33 +18,28 @@ struct queue_node {
     char word[32];
 };
 
-struct queue_node *head = NULL;
-struct queue_node *tail = NULL;
+struct queue_node* head = NULL;
+struct queue_node* tail = NULL;
 
 int total_words = 0;
 int counted_words = 0;
 hash_tab wordhash[WORD_HASH_SIZE];
 
-struct queue_node *sizehash[100000];
+struct queue_node* sizehash[100000];
 
-
-int
-string_compare(const char *s1, const char *s2)
+int string_compare(const char* s1, const char* s2)
 {
     return strcmp(s1, s2);
 }
 
-char *
-string_dup(const char *s)
+char* string_dup(const char* s)
 {
-    char *p = (char *)malloc(strlen(s) + 1);
+    char* p = (char*)malloc(strlen(s) + 1);
     strcpy(p, s);
     return p;
 }
 
-
-void
-queue_remove_node(struct queue_node *node)
+void queue_remove_node(struct queue_node* node)
 {
     if (node->prev) {
         node->prev->next = node->next;
@@ -58,12 +53,11 @@ queue_remove_node(struct queue_node *node)
     }
 }
 
-void
-queue_insert_after(struct queue_node *where, struct queue_node *node)
+void queue_insert_after(struct queue_node* where, struct queue_node* node)
 {
     if (where) {
-	node->next = where->next;
-	where->next = node;
+        node->next = where->next;
+        where->next = node;
     } else {
         node->next = head;
         head = node;
@@ -76,94 +70,94 @@ queue_insert_after(struct queue_node *where, struct queue_node *node)
     }
 }
 
-
-void
-queue_promote(struct queue_node *node)
+void queue_promote(struct queue_node* node)
 {
-    struct queue_node *prev;
-    struct queue_node *p;
+    struct queue_node* prev;
+    struct queue_node* p;
     int oldval;
 
     oldval = node->val;
-    node->val = (node->count * (node->len-2)) + (node->spcount * (node->len-1));
+    node->val = (node->count * (node->len - 2)) + (node->spcount * (node->len - 1));
 
     /* remove node from sizehash table if necessary */
     if (oldval && oldval < SIZE_HASH_SIZE) {
-	p = sizehash[oldval];
-	if (p) {
-	    if (p == node) {
-		if (node->prev) {
-		    if (node->prev->val == oldval) {
-			sizehash[oldval] = node->prev;
-		    } else {
-			sizehash[oldval] = NULL;
-		    }
-		} else {
-		    sizehash[oldval] = NULL;
-		}
-	    }
-	}
+        p = sizehash[oldval];
+        if (p) {
+            if (p == node) {
+                if (node->prev) {
+                    if (node->prev->val == oldval) {
+                        sizehash[oldval] = node->prev;
+                    } else {
+                        sizehash[oldval] = NULL;
+                    }
+                } else {
+                    sizehash[oldval] = NULL;
+                }
+            }
+        }
     }
 
     if (node->val < SIZE_HASH_SIZE) {
         int limit;
         int i;
 
-	limit = 16;
-	i = node->val;
-	do {
-	    prev = sizehash[i];
-	} while (!prev && ++i < SIZE_HASH_SIZE && --limit);
-	if (i >= SIZE_HASH_SIZE || !limit) {
-	    prev = node->prev;
-	    while (prev && prev->val < node->val) {
-		prev = prev->prev;
-	    }
+        limit = 16;
+        i = node->val;
+        do {
+            prev = sizehash[i];
+        } while (!prev && ++i < SIZE_HASH_SIZE && --limit);
+        if (i >= SIZE_HASH_SIZE || !limit) {
+            prev = node->prev;
+            while (prev && prev->val < node->val) {
+                prev = prev->prev;
+            }
         }
     } else {
         prev = node->prev;
-	while (prev && prev->val < node->val) {
-	    prev = prev->prev;
+        while (prev && prev->val < node->val) {
+            prev = prev->prev;
         }
     }
 
     if (prev != node->prev) {
-	queue_remove_node(node);
-	queue_insert_after(prev, node);
+        queue_remove_node(node);
+        queue_insert_after(prev, node);
     }
 
     /* put entry in size hash */
     if (node->val < SIZE_HASH_SIZE) {
-	sizehash[node->val] = node;
+        sizehash[node->val] = node;
     }
 }
 
-
-void
-list_top_4k_words()
+void list_top_4k_words()
 {
     int count = 4096;
     int lastval;
-    struct queue_node *node;
+    struct queue_node* node;
 
     lastval = 0x3fffffff;
     for (node = head; node && count--; node = node->next) {
         /* printf("%-32s %5d %5d\n", node->word, node->count, node->spcount); */
         printf("%s\n", node->word);
         fflush(stdout);
-        if (lastval < node->val) abort();
+        if (lastval < node->val) {
+            abort();
+        }
         lastval = node->val;
     }
 }
 
-struct queue_node *
-queue_add_node(const char *word, int pri)
+struct queue_node*
+queue_add_node(const char* word, int pri)
 {
-    struct queue_node *new;
+    struct queue_node* new;
     hash_data hd;
 
-    new = (struct queue_node *)malloc(sizeof(struct queue_node));
-    if (!new) abort();
+    new = (struct queue_node*)malloc(sizeof(struct queue_node));
+    if (!new) {
+        abort();
+    }
 
     if (!head) {
         head = new;
@@ -189,17 +183,16 @@ queue_add_node(const char *word, int pri)
     new->val = 0;
     queue_promote(new);
 
-    hd.pval = (void *)new;
-    (void) add_hash(new->word, hd, wordhash, WORD_HASH_SIZE);
+    hd.pval = (void*)new;
+    (void)add_hash(new->word, hd, wordhash, WORD_HASH_SIZE);
 
     return new;
 }
 
-void
-add_to_list(const char *word)
+void add_to_list(const char* word)
 {
-    struct queue_node *node;
-    hash_data *exp;
+    struct queue_node* node;
+    hash_data* exp;
     char buf[32];
     short spcflag = 0;
 
@@ -209,29 +202,28 @@ add_to_list(const char *word)
 
     strcpy(buf, word);
     if (buf[strlen(buf) - 1] == ' ') {
-	buf[strlen(buf) - 1] = '\0';
-	spcflag++;
+        buf[strlen(buf) - 1] = '\0';
+        spcflag++;
     }
     exp = find_hash(buf, wordhash, WORD_HASH_SIZE);
     if (exp) {
-        node = (struct queue_node *)exp->pval;
+        node = (struct queue_node*)exp->pval;
         if (spcflag) {
-	    node->spcount++;
+            node->spcount++;
         } else {
-	    node->count++;
+            node->count++;
         }
         queue_promote(node);
-	counted_words++;
+        counted_words++;
     } else {
-	/* printf("%s\n", buf); */
-	queue_add_node(word, 1);
-	total_words++;
-	counted_words++;
+        /* printf("%s\n", buf); */
+        queue_add_node(word, 1);
+        total_words++;
+        counted_words++;
     }
 }
 
-void
-remember_word_variants(const char *in)
+void remember_word_variants(const char* in)
 {
     char word[32];
 
@@ -239,42 +231,39 @@ remember_word_variants(const char *in)
     add_to_list(word);
 }
 
-void
-remember_words_in_string(const char *in)
+void remember_words_in_string(const char* in)
 {
     char buf[32];
-    const char *h;
-    char *o;
+    const char* h;
+    char* o;
 
     h = in;
     while (*h) {
-	o = buf;
-	while (*h && !isalnum(*h)) {
-	    h++;
-	}
-	while (*h && isalnum(*h) && (o - buf < 30)) {
-	    if (isupper(*h)) {
-		*o++ = tolower(*h++);
-	    } else {
-		*o++ = *h++;
-	    }
-	}
-	if (*h == ' ') {
-	    *o++ = ' ';
-	}
-	*o++ = '\0';
-	if (strlen(buf) > 3) {
-	    remember_word_variants(buf);
-	}
+        o = buf;
+        while (*h && !isalnum(*h)) {
+            h++;
+        }
+        while (*h && isalnum(*h) && (o - buf < 30)) {
+            if (isupper(*h)) {
+                *o++ = tolower(*h++);
+            } else {
+                *o++ = *h++;
+            }
+        }
+        if (*h == ' ') {
+            *o++ = ' ';
+        }
+        *o++ = '\0';
+        if (strlen(buf) > 3) {
+            remember_word_variants(buf);
+        }
     }
 }
 
-
-int
-main (int argc, char**argv)
+int main(int argc, char** argv)
 {
     char buf[16384];
-    char *p;
+    char* p;
 
     queue_add_node("felorin", 99999999);
     queue_add_node("anthro", 99999999);
@@ -309,10 +298,10 @@ main (int argc, char**argv)
         fgets(buf, sizeof(buf), stdin);
         p = strchr(buf, ':');
         if (p) {
-	    p = strchr(p + 1, ':');
-	    if (p) {
-		remember_words_in_string(p + 1);
-	    }
+            p = strchr(p + 1, ':');
+            if (p) {
+                remember_words_in_string(p + 1);
+            }
         }
     }
     list_top_4k_words();
@@ -321,5 +310,3 @@ main (int argc, char**argv)
 
     return 0;
 }
-
-

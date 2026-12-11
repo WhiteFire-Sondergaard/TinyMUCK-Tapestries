@@ -4,15 +4,13 @@
   (see header file for docs)
  */
 
-
 #ifndef HAVE_MALLOC_H
-#  include <stdlib.h>
+#include <stdlib.h>
 #else
-#  include <malloc.h>
+#include <malloc.h>
 #endif
 
 #include "balloc.h"
-
 
 /* ------------------------------------------------------
    memblock_datum class
@@ -21,39 +19,35 @@
     int memblock_datum_alloc(memblk *ptr)
     void memblock_datum_free(memblk *ptr, int item)
    ------------------------------------------------------ */
- 
 
-#define memblock_datum_ptr(ptr,item) (&ptr->data[ptr->size * (item)])
+#define memblock_datum_ptr(ptr, item) (&ptr->data[ptr->size * (item)])
 
-
-int
-memblock_datum_alloc(memblk *ptr)
+int memblock_datum_alloc(memblk* ptr)
 {
-    unsigned char *p;
+    unsigned char* p;
     int i, j;
-    if (ptr->count >= ptr->maxitems)
+    if (ptr->count >= ptr->maxitems) {
         return -1;
+    }
     i = ptr->nextfree;
     p = memblock_datum_ptr(ptr, i);
     ptr->nextfree = (p[0] << 8) | p[1];
     ptr->count++;
-    for (j = 0; j < ptr->size; j++)
-	p[j] = 0;
+    for (j = 0; j < ptr->size; j++) {
+        p[j] = 0;
+    }
     return (i);
 }
 
-void
-memblock_datum_free(memblk *ptr, int item)
+void memblock_datum_free(memblk* ptr, int item)
 {
-    unsigned char *p;
+    unsigned char* p;
     p = memblock_datum_ptr(ptr, item);
     p[0] = (ptr->nextfree >> 8) & 0xff;
     p[1] = ptr->nextfree & 0xff;
     ptr->nextfree = item;
     ptr->count--;
 }
-
-
 
 /* ------------------------------------------------------
    memblock class
@@ -62,12 +56,11 @@ memblock_datum_free(memblk *ptr, int item)
     void memblock_free(memblk *ptr)
     void memblock_clear(memblk *ptr)
    ------------------------------------------------------ */
- 
-void
-memblock_clear(memblk *ptr)
+
+void memblock_clear(memblk* ptr)
 {
     int i;
-    unsigned char *p;
+    unsigned char* p;
     for (i = 0; i < ptr->maxitems;) {
         p = memblock_datum_ptr(ptr, i++);
         p[0] = i >> 8;
@@ -83,19 +76,24 @@ memblock_clear(memblk *ptr)
     ptr->hprev = 0;
 }
 
+static memblk* free_block_list = 0;
 
-static memblk *free_block_list = 0;
-
-memblk *
+memblk*
 memblock_new(int items, int size)
 {
     memblk *ptr, *ptr2;
-    if (size < 0) return 0;
+    if (size < 0) {
+        return 0;
+    }
     if (items == 0) {
         items = MEMBLOCK_PREFERRED_SIZE / size;
     }
-    if (items < 1) items = 1;
-    if (items > 32767) items = 32765;
+    if (items < 1) {
+        items = 1;
+    }
+    if (items > 32767) {
+        items = 32765;
+    }
     for (ptr2 = ptr = free_block_list; ptr; ptr = ptr->next) {
         if ((ptr->size * ptr->maxitems) == (size * items)) {
             break;
@@ -103,8 +101,10 @@ memblock_new(int items, int size)
         ptr2 = ptr;
     }
     if (!ptr) {
-        ptr = (memblk *) malloc(sizeof(memblk) + (items*size));
-        if (!ptr) return 0;
+        ptr = (memblk*)malloc(sizeof(memblk) + (items * size));
+        if (!ptr) {
+            return 0;
+        }
     } else {
         if (ptr == free_block_list) {
             free_block_list = ptr->next;
@@ -118,17 +118,15 @@ memblock_new(int items, int size)
     return ptr;
 }
 
-void
-memblock_free(memblk *ptr)
+void memblock_free(memblk* ptr)
 {
     ptr->next = free_block_list;
     free_block_list = ptr;
 }
 
-void
-memblock_purge(void)
+void memblock_purge(void)
 {
-    memblk *ptr;
+    memblk* ptr;
     while (free_block_list) {
         ptr = free_block_list->next;
         free(free_block_list);
@@ -139,72 +137,72 @@ memblock_purge(void)
 /* ------------------------------------------------
    memhash class
    ------------------------------------------------ */
-   
+
 struct mempointer {
-    memblk *ptr;
+    memblk* ptr;
     short item;
 };
 #define memptr struct mempointer
-   
+
 #define memhash_signif(ptr) (((int)ptr) >> 16)
 #define memhash_mod(i) (i % MEMHASH_SIZE)
 #define memhash_value(ptr) (memhash_mod(memhash_signif(ptr)))
-memblk *memhash_table[MEMHASH_SIZE];
+memblk* memhash_table[MEMHASH_SIZE];
 
-void
-memhash_add(memblk *ptr)
+void memhash_add(memblk* ptr)
 {
     int i;
     i = memhash_value(ptr);
     ptr->hnext = memhash_table[i];
     memhash_table[i] = ptr;
-    if (ptr->hnext)
+    if (ptr->hnext) {
         ptr->hnext->hprev = &(ptr->hnext);
+    }
     ptr->hprev = &(memhash_table[i]);
 }
 
-void
-memhash_kill(memblk *ptr)
+void memhash_kill(memblk* ptr)
 {
     *(ptr->hprev) = ptr->hnext;
-    if (ptr->hnext)
+    if (ptr->hnext) {
         ptr->hnext->hprev = ptr->hprev;
+    }
     ptr->hprev = 0;
     ptr->hnext = 0;
 }
 
 memptr
-memhash_find(void *ptr)
+memhash_find(void* ptr)
 {
     memptr mp;
-    memblk *p = 0;
+    memblk* p = 0;
     int i = memhash_signif(ptr);
     int limit = MEMHASH_SIZE;
     unsigned long siz;
-    unsigned char *where;
+    unsigned char* where;
 
     while (!p) {
         p = memhash_table[memhash_mod(i)];
         while (p) {
-	    where = (unsigned char *)p;
-	    siz = sizeof(memblk) + (p->size * p->maxitems) - 1;
-            if ((unsigned char *)ptr >= where &&
-		    (unsigned char *)ptr < (where + siz))
+            where = (unsigned char*)p;
+            siz = sizeof(memblk) + (p->size * p->maxitems) - 1;
+            if ((unsigned char*)ptr >= where && (unsigned char*)ptr < (where + siz)) {
                 break;
+            }
             p = p->hnext;
         }
-        if (i-- <= 0 || limit-- <= 0) break;
+        if (i-- <= 0 || limit-- <= 0) {
+            break;
+        }
     }
     mp.ptr = p;
     if (p) {
-        mp.item = ((unsigned char *)ptr - p->data) / p->size;
+        mp.item = ((unsigned char*)ptr - p->data) / p->size;
     } else {
         mp.item = 0;
     }
     return mp;
 }
-
-
 
 /* ------------------------------------------------------
    balloc class
@@ -213,21 +211,21 @@ memhash_find(void *ptr)
         int bfree(void *);
         void *balloc(int size);
    ------------------------------------------------------ */
- 
-void *
-balloc_fixed(memblk **ptr, int items, int size)
+
+void* balloc_fixed(memblk** ptr, int items, int size)
 {
     int i;
-    memblk *p;
-    
+    memblk* p;
+
     if (!*ptr) {
         *ptr = memblock_new(items, size);
         memhash_add(*ptr);
         (*ptr)->prev = ptr;
     }
     p = *ptr;
-    while (p->next && (p->count == p->maxitems || p->size != size))
+    while (p->next && (p->count == p->maxitems || p->size != size)) {
         p = p->next;
+    }
     if (p->count < p->maxitems) {
         i = memblock_datum_alloc(p);
         return (memblock_datum_ptr(p, i));
@@ -244,10 +242,11 @@ balloc_fixed(memblk **ptr, int items, int size)
 
 static int purge_countdown = FREE_BLOCK_POOL;
 
-void
-bfree_memptr(memptr mp)
+void bfree_memptr(memptr mp)
 {
-    if (!mp.ptr) return;
+    if (!mp.ptr) {
+        return;
+    }
     memblock_datum_free(mp.ptr, mp.item);
     if (mp.ptr->count == 0) {
         *(mp.ptr->prev) = mp.ptr->next;
@@ -263,62 +262,65 @@ bfree_memptr(memptr mp)
     }
 }
 
-
-int
-bfree(void *ptr)
+int bfree(void* ptr)
 {
     memptr mp;
 
     mp = memhash_find(ptr);
-    if (!mp.ptr) return 0;
+    if (!mp.ptr) {
+        return 0;
+    }
     bfree_memptr(mp);
     return 1;
 }
 
-static memblk *varmem_table[((MEMBLOCK_PREFERRED_SIZE/2)/MEMBLOCK_GRAIN)+1];
+static memblk* varmem_table[((MEMBLOCK_PREFERRED_SIZE / 2) / MEMBLOCK_GRAIN) + 1];
 
-void *
-balloc(int size)
+void* balloc(int size)
 {
     int slot;
-    if (size < 0) return 0;
+    if (size < 0) {
+        return 0;
+    }
     slot = size / MEMBLOCK_GRAIN;
-    if (size % MEMBLOCK_GRAIN) slot++;
+    if (size % MEMBLOCK_GRAIN) {
+        slot++;
+    }
     if (slot) {
         size = slot * MEMBLOCK_GRAIN;
     } else {
         size = MEMBLOCK_GRAIN;
         slot = 1;
     }
-    if (slot > ((MEMBLOCK_PREFERRED_SIZE/2)/MEMBLOCK_GRAIN)) slot = 0;
+    if (slot > ((MEMBLOCK_PREFERRED_SIZE / 2) / MEMBLOCK_GRAIN)) {
+        slot = 0;
+    }
     return balloc_fixed(&varmem_table[slot], 0, size);
 }
 
-void *
-reballoc(void *ptr, int newsize)
+void* reballoc(void* ptr, int newsize)
 {
     memptr mp;
     unsigned char *p, *q;
     int i;
 
     mp = memhash_find(ptr);
-    if (!mp.ptr) return 0;
+    if (!mp.ptr) {
+        return 0;
+    }
     if (mp.ptr->size > newsize) {
-	return ptr;
+        return ptr;
     }
     p = balloc(newsize);
     q = ptr;
-    for (i = 0; i < mp.ptr->size; i++)
-	p[i] = q[i];
+    for (i = 0; i < mp.ptr->size; i++) {
+        p[i] = q[i];
+    }
     bfree_memptr(mp);
     return p;
 }
 
-
-void *
-cballoc(int nelems, int elsize)
+void* cballoc(int nelems, int elsize)
 {
     return balloc(nelems * elsize);
 }
-
-

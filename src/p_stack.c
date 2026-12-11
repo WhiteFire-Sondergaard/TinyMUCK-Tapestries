@@ -22,16 +22,14 @@ static int result, tmp;
 static dbref ref;
 static char buf[BUFFER_LEN];
 
-void
-prim_pop(PRIM_PROTOTYPE)
+void prim_pop(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     oper1 = POP();
     CLEAR(oper1);
 }
 
-void
-prim_dup(PRIM_PROTOTYPE)
+void prim_dup(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     nargs = 0;
@@ -40,70 +38,71 @@ prim_dup(PRIM_PROTOTYPE)
     (*top)++;
 }
 
-void
-prim_at(PRIM_PROTOTYPE)
+void prim_at(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     temp1 = *(oper1 = POP());
-    if ((temp1.type != PROG_VAR) && (temp1.type != PROG_LVAR))
-	abort_interp("Non-variable argument.");
-    if (temp1.data.number >= MAX_VAR || temp1.data.number < 0)
+    if ((temp1.type != PROG_VAR) && (temp1.type != PROG_LVAR)) {
+        abort_interp("Non-variable argument.");
+    }
+    if (temp1.data.number >= MAX_VAR || temp1.data.number < 0) {
         abort_interp("Variable number out of range.");
+    }
     if (temp1.type == PROG_LVAR) {
-	copyinst(&(CurrVar[temp1.data.number]), &arg[(*top)++]);
+        copyinst(&(CurrVar[temp1.data.number]), &arg[(*top)++]);
     } else {
-	copyinst(&(fr->variables[temp1.data.number]), &arg[(*top)++]);
+        copyinst(&(fr->variables[temp1.data.number]), &arg[(*top)++]);
     }
     CLEAR(&temp1);
 }
 
-void
-prim_bang(PRIM_PROTOTYPE)
+void prim_bang(PRIM_PROTOTYPE)
 {
     CHECKOP(2);
     oper1 = POP();
     oper2 = POP();
-    if ((oper1->type != PROG_VAR) && (oper1->type != PROG_LVAR))
-	abort_interp("Non-variable argument (2)");
-    if (oper1->data.number >= MAX_VAR || oper1->data.number < 0)
-	abort_interp("Variable number out of range. (2)");
+    if ((oper1->type != PROG_VAR) && (oper1->type != PROG_LVAR)) {
+        abort_interp("Non-variable argument (2)");
+    }
+    if (oper1->data.number >= MAX_VAR || oper1->data.number < 0) {
+        abort_interp("Variable number out of range. (2)");
+    }
     if (oper1->type == PROG_LVAR) {
-	CLEAR(&(CurrVar[oper1->data.number]));
-	copyinst(oper2, &(CurrVar[oper1->data.number]));
+        CLEAR(&(CurrVar[oper1->data.number]));
+        copyinst(oper2, &(CurrVar[oper1->data.number]));
     } else {
-	CLEAR(&(fr->variables[oper1->data.number]));
-	copyinst(oper2, &(fr->variables[oper1->data.number]));
+        CLEAR(&(fr->variables[oper1->data.number]));
+        copyinst(oper2, &(fr->variables[oper1->data.number]));
     }
     CLEAR(oper1);
     CLEAR(oper2);
 }
 
-void
-prim_var(PRIM_PROTOTYPE)
+void prim_var(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     oper1 = POP();
-    if (oper1->type != PROG_INTEGER)
-	abort_interp("Non-integer argument.");
+    if (oper1->type != PROG_INTEGER) {
+        abort_interp("Non-integer argument.");
+    }
     result = oper1->data.number;
     CLEAR(oper1);
     push(arg, top, PROG_VAR, MIPSCAST & result);
 }
 
-void
-prim_localvar(PRIM_PROTOTYPE)
+void prim_localvar(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     oper1 = POP();
-    if (oper1->type != PROG_INTEGER)
-	abort_interp("Non-integer argument.");
+    if (oper1->type != PROG_INTEGER) {
+        abort_interp("Non-integer argument.");
+    }
     result = oper1->data.number;
     CLEAR(oper1);
     push(arg, top, PROG_LVAR, MIPSCAST & result);
 }
 
-void
-prim_swap(PRIM_PROTOTYPE)
+void prim_swap(PRIM_PROTOTYPE)
 {
     CHECKOP(2);
     oper1 = POP();
@@ -113,8 +112,7 @@ prim_swap(PRIM_PROTOTYPE)
     /* don't clean! */
 }
 
-void
-prim_over(PRIM_PROTOTYPE)
+void prim_over(PRIM_PROTOTYPE)
 {
     CHECKOFLOW(1);
     CHECKOP(2);
@@ -122,26 +120,26 @@ prim_over(PRIM_PROTOTYPE)
     (*top)++;
 }
 
-void
-prim_pick(PRIM_PROTOTYPE)
+void prim_pick(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     temp1 = *(oper1 = POP());
-    if (temp1.type != PROG_INTEGER || temp1.data.number <= 0)
-	abort_interp("Operand not a positive integer.");
+    if (temp1.type != PROG_INTEGER || temp1.data.number <= 0) {
+        abort_interp("Operand not a positive integer.");
+    }
     CHECKOP(temp1.data.number);
     copyinst(&arg[*top - temp1.data.number], &arg[*top]);
     (*top)++;
 }
 
-void
-prim_put(PRIM_PROTOTYPE)
+void prim_put(PRIM_PROTOTYPE)
 {
     CHECKOP(2);
     oper1 = POP();
     oper2 = POP();
-    if (oper1->type != PROG_INTEGER || oper1->data.number <= 0)
-	abort_interp("Operand not a positive integer.");
+    if (oper1->type != PROG_INTEGER || oper1->data.number <= 0) {
+        abort_interp("Operand not a positive integer.");
+    }
     tmp = oper1->data.number;
     CHECKOP(tmp);
     CLEAR(&arg[*top - tmp]);
@@ -150,8 +148,7 @@ prim_put(PRIM_PROTOTYPE)
     CLEAR(oper2);
 }
 
-void
-prim_rot(PRIM_PROTOTYPE)
+void prim_rot(PRIM_PROTOTYPE)
 {
     CHECKOP(3);
     oper1 = POP();
@@ -162,40 +159,40 @@ prim_rot(PRIM_PROTOTYPE)
     arg[(*top)++] = temp3;
 }
 
-void
-prim_rotate(PRIM_PROTOTYPE)
+void prim_rotate(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     oper1 = POP();
-    if (oper1->type != PROG_INTEGER)
-	abort_interp("Invalid argument type.");
-    tmp = oper1->data.number;	/* Depth on stack */
+    if (oper1->type != PROG_INTEGER) {
+        abort_interp("Invalid argument type.");
+    }
+    tmp = oper1->data.number; /* Depth on stack */
     CHECKOP(abs(tmp));
     if (tmp > 0) {
-	temp2 = arg[*top - tmp];
-	for (; tmp > 0; tmp--)
-	    arg[*top - tmp] = arg[*top - tmp + 1];
-	arg[*top - 1] = temp2;
+        temp2 = arg[*top - tmp];
+        for (; tmp > 0; tmp--) {
+            arg[*top - tmp] = arg[*top - tmp + 1];
+        }
+        arg[*top - 1] = temp2;
     } else if (tmp < 0) {
-	temp2 = arg[*top - 1];
-	for (tmp = -1; tmp > oper1->data.number; tmp--)
-	    arg[*top + tmp] = arg[*top + tmp - 1];
-	arg[*top + tmp] = temp2;
+        temp2 = arg[*top - 1];
+        for (tmp = -1; tmp > oper1->data.number; tmp--) {
+            arg[*top + tmp] = arg[*top + tmp - 1];
+        }
+        arg[*top + tmp] = temp2;
     }
     CLEAR(oper1);
 }
 
-void
-prim_dbtop(PRIM_PROTOTYPE)
+void prim_dbtop(PRIM_PROTOTYPE)
 {
     CHECKOP(0);
-    ref = (dbref) db_top;
+    ref = (dbref)db_top;
     CHECKOFLOW(1);
     PushObject(ref);
 }
 
-void
-prim_depth(PRIM_PROTOTYPE)
+void prim_depth(PRIM_PROTOTYPE)
 {
     CHECKOP(0);
     result = *top;
@@ -203,43 +200,38 @@ prim_depth(PRIM_PROTOTYPE)
     PushInt(result);
 }
 
-void
-prim_version(PRIM_PROTOTYPE)
+void prim_version(PRIM_PROTOTYPE)
 {
     CHECKOP(0);
     CHECKOFLOW(1);
     PushString(VERSION);
 }
 
-void
-prim_prog(PRIM_PROTOTYPE)
+void prim_prog(PRIM_PROTOTYPE)
 {
     CHECKOP(0);
-    ref = (dbref) program;
+    ref = (dbref)program;
     CHECKOFLOW(1);
     PushObject(ref);
 }
 
-void
-prim_trig(PRIM_PROTOTYPE)
+void prim_trig(PRIM_PROTOTYPE)
 {
     CHECKOP(0);
-    ref = (dbref) fr->trig;
+    ref = (dbref)fr->trig;
     CHECKOFLOW(1);
     PushObject(ref);
 }
 
-void
-prim_caller(PRIM_PROTOTYPE)
+void prim_caller(PRIM_PROTOTYPE)
 {
     CHECKOP(0);
-    ref = (dbref) fr->caller.st[fr->caller.top - 1];
+    ref = (dbref)fr->caller.st[fr->caller.top - 1];
     CHECKOFLOW(1);
     PushObject(ref);
 }
 
-void
-prim_intp(PRIM_PROTOTYPE)
+void prim_intp(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     oper1 = POP();
@@ -248,8 +240,7 @@ prim_intp(PRIM_PROTOTYPE)
     PushInt(result);
 }
 
-void
-prim_stringp(PRIM_PROTOTYPE)
+void prim_stringp(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     oper1 = POP();
@@ -258,8 +249,7 @@ prim_stringp(PRIM_PROTOTYPE)
     PushInt(result);
 }
 
-void
-prim_dbrefp(PRIM_PROTOTYPE)
+void prim_dbrefp(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     oper1 = POP();
@@ -268,8 +258,7 @@ prim_dbrefp(PRIM_PROTOTYPE)
     PushInt(result);
 }
 
-void
-prim_addressp(PRIM_PROTOTYPE)
+void prim_addressp(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     oper1 = POP();
@@ -278,8 +267,7 @@ prim_addressp(PRIM_PROTOTYPE)
     PushInt(result);
 }
 
-void
-prim_lockp(PRIM_PROTOTYPE)
+void prim_lockp(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     oper1 = POP();
@@ -288,248 +276,295 @@ prim_lockp(PRIM_PROTOTYPE)
     PushInt(result);
 }
 
+#define ABORT_CHECKARGS(msg)                                            \
+    {                                                                   \
+        if (*top == stackpos + 1)                                       \
+            sprintf(zbuf, "%s (top)", msg);                             \
+        else                                                            \
+            sprintf(zbuf, "%s (top-%d)", msg, ((*top) - stackpos - 1)); \
+        abort_interp(zbuf);                                             \
+    }
 
-#define ABORT_CHECKARGS(msg) { if (*top == stackpos+1) sprintf(zbuf, "%s (top)", msg); else sprintf(zbuf, "%s (top-%d)", msg, ((*top)-stackpos-1));  abort_interp(zbuf); }
+#define MaxComplexity 18 /* A truly ridiculously high number! */
 
-#define MaxComplexity 18     /* A truly ridiculously high number! */
-
-void
-prim_checkargs(PRIM_PROTOTYPE)
+void prim_checkargs(PRIM_PROTOTYPE)
 {
-    int     currpos, stackpos;
-    int     rngstktop = 0;
+    int currpos, stackpos;
+    int rngstktop = 0;
     enum {
-	itsarange, itsarepeat
-    }       rngstktyp[MaxComplexity];
-    int     rngstkpos[MaxComplexity];
-    int     rngstkcnt[MaxComplexity];
+        itsarange,
+        itsarepeat
+    } rngstktyp[MaxComplexity];
+    int rngstkpos[MaxComplexity];
+    int rngstkcnt[MaxComplexity];
     char zbuf[BUFFER_LEN];
 
     CHECKOP(1);
-    oper1 = POP();		/* string argument */
-    if (oper1->type != PROG_STRING)
-	abort_interp("Non string argument.");
-    if (!oper1->data.string) {
-	/* if null string, then no args expected. */
-	CLEAR(oper1);
-	return;
+    oper1 = POP(); /* string argument */
+    if (oper1->type != PROG_STRING) {
+        abort_interp("Non string argument.");
     }
-    strcpy(buf, oper1->data.string->data);	/* copy into local buffer */
+    if (!oper1->data.string) {
+        /* if null string, then no args expected. */
+        CLEAR(oper1);
+        return;
+    }
+    strcpy(buf, oper1->data.string->data); /* copy into local buffer */
     currpos = strlen(buf) - 1;
     stackpos = *top - 1;
 
     while (currpos >= 0) {
-	if (isdigit(buf[currpos])) {
-	    if (rngstktop >= MaxComplexity)
-		abort_interp("Argument expression ridiculously complex.");
-	    tmp = 1;
-	    result = 0;
-	    while ((currpos >= 0) && isdigit(buf[currpos])) {
-		result = result + (tmp * (buf[currpos] - '0'));
-	        tmp = tmp * 10;
-		currpos--;
-	    }
-	    if (result == 0)
-		abort_interp("Bad multiplier '0' in argument expression.");
-	    if (result >= STACK_SIZE)
-		abort_interp("Multiplier too large in argument expression.");
-	    rngstktyp[rngstktop] = itsarepeat;
-	    rngstkcnt[rngstktop] = result;
-	    rngstkpos[rngstktop] = currpos;
-	    rngstktop++;
-	} else if (buf[currpos] == '}') {
-	    if (rngstktop >= MaxComplexity)
-		abort_interp("Argument expression ridiculously complex.");
-	    if (stackpos < 0)
-		ABORT_CHECKARGS("Stack underflow.");
-	    if (arg[stackpos].type != PROG_INTEGER)
-		ABORT_CHECKARGS("Expected an integer range counter.");
-	    result = arg[stackpos].data.number;
-	    if (result < 0)
-		ABORT_CHECKARGS("Range counter should be non-negative.");
-	    rngstkpos[rngstktop] = currpos - 1;
-	    rngstkcnt[rngstktop] = result;
-	    rngstktyp[rngstktop] = itsarange;
-	    rngstktop++;
-	    currpos--;
-	    if (result == 0) {
-		while ((currpos > 0) && (buf[currpos] != '{'))
-		    currpos--;
-	    }
-	    stackpos--;
-	} else if (buf[currpos] == '{') {
-	    if (rngstktop <= 0)
-		abort_interp("Mismatched { in argument expression");
-	    if (rngstktyp[rngstktop - 1] != itsarange)
-		abort_interp("Misformed argument expression.");
-	    if (--rngstkcnt[rngstktop - 1] > 0) {
-		currpos = rngstkpos[rngstktop - 1];
-	    } else {
-		rngstktop--;
-		currpos--;
-		if (rngstktop && (rngstktyp[rngstktop - 1] == itsarepeat)) {
-		    if (--rngstkcnt[rngstktop - 1] > 0) {
-			currpos = rngstkpos[rngstktop - 1];
-		    } else {
-			rngstktop--;
-		    }
-		}
-	    }
-	} else {
-	    switch (buf[currpos]) {
-		case 'i':
-		    if (stackpos < 0)
-			ABORT_CHECKARGS("Stack underflow.");
-		    if (arg[stackpos].type != PROG_INTEGER)
-			ABORT_CHECKARGS("Expected an integer.");
-		    break;
-		case 's':
-		case 'S':
-		    if (stackpos < 0)
-			ABORT_CHECKARGS("Stack underflow.");
-		    if (arg[stackpos].type != PROG_STRING)
-			ABORT_CHECKARGS("Expected a string.");
-		    if (buf[currpos] == 'S' && !arg[stackpos].data.string)
-			ABORT_CHECKARGS("Expected a non-null string.");
-		    break;
-		case 'd':
-		case 'p':
-		case 'r':
-		case 't':
-		case 'e':
-		case 'f':
-		case 'D':
-		case 'P':
-		case 'R':
-		case 'T':
-		case 'E':
-		case 'F':
-		    if (stackpos < 0)
-			ABORT_CHECKARGS("Stack underflow.");
-		    if (arg[stackpos].type != PROG_OBJECT)
-			ABORT_CHECKARGS("Expected a dbref.");
-		    ref = arg[stackpos].data.objref;
-		    if ((ref >= db_top) || (ref < HOME))
-			ABORT_CHECKARGS("Invalid dbref.");
-		    switch (buf[currpos]) {
-			case 'D':
-			    if ((ref < 0) && (ref != HOME))
-				ABORT_CHECKARGS("Invalid dbref.");
-			    if (Typeof(ref) == TYPE_GARBAGE)
-				ABORT_CHECKARGS("Invalid dbref.");
-			case 'd':
-			    if (ref < HOME)
-				ABORT_CHECKARGS("Invalid dbref.");
-			    break;
+        if (isdigit(buf[currpos])) {
+            if (rngstktop >= MaxComplexity) {
+                abort_interp("Argument expression ridiculously complex.");
+            }
+            tmp = 1;
+            result = 0;
+            while ((currpos >= 0) && isdigit(buf[currpos])) {
+                result = result + (tmp * (buf[currpos] - '0'));
+                tmp = tmp * 10;
+                currpos--;
+            }
+            if (result == 0) {
+                abort_interp("Bad multiplier '0' in argument expression.");
+            }
+            if (result >= STACK_SIZE) {
+                abort_interp("Multiplier too large in argument expression.");
+            }
+            rngstktyp[rngstktop] = itsarepeat;
+            rngstkcnt[rngstktop] = result;
+            rngstkpos[rngstktop] = currpos;
+            rngstktop++;
+        } else if (buf[currpos] == '}') {
+            if (rngstktop >= MaxComplexity) {
+                abort_interp("Argument expression ridiculously complex.");
+            }
+            if (stackpos < 0) {
+                ABORT_CHECKARGS("Stack underflow.");
+            }
+            if (arg[stackpos].type != PROG_INTEGER) {
+                ABORT_CHECKARGS("Expected an integer range counter.");
+            }
+            result = arg[stackpos].data.number;
+            if (result < 0) {
+                ABORT_CHECKARGS("Range counter should be non-negative.");
+            }
+            rngstkpos[rngstktop] = currpos - 1;
+            rngstkcnt[rngstktop] = result;
+            rngstktyp[rngstktop] = itsarange;
+            rngstktop++;
+            currpos--;
+            if (result == 0) {
+                while ((currpos > 0) && (buf[currpos] != '{')) {
+                    currpos--;
+                }
+            }
+            stackpos--;
+        } else if (buf[currpos] == '{') {
+            if (rngstktop <= 0) {
+                abort_interp("Mismatched { in argument expression");
+            }
+            if (rngstktyp[rngstktop - 1] != itsarange) {
+                abort_interp("Misformed argument expression.");
+            }
+            if (--rngstkcnt[rngstktop - 1] > 0) {
+                currpos = rngstkpos[rngstktop - 1];
+            } else {
+                rngstktop--;
+                currpos--;
+                if (rngstktop && (rngstktyp[rngstktop - 1] == itsarepeat)) {
+                    if (--rngstkcnt[rngstktop - 1] > 0) {
+                        currpos = rngstkpos[rngstktop - 1];
+                    } else {
+                        rngstktop--;
+                    }
+                }
+            }
+        } else {
+            switch (buf[currpos]) {
+            case 'i':
+                if (stackpos < 0) {
+                    ABORT_CHECKARGS("Stack underflow.");
+                }
+                if (arg[stackpos].type != PROG_INTEGER) {
+                    ABORT_CHECKARGS("Expected an integer.");
+                }
+                break;
+            case 's':
+            case 'S':
+                if (stackpos < 0) {
+                    ABORT_CHECKARGS("Stack underflow.");
+                }
+                if (arg[stackpos].type != PROG_STRING) {
+                    ABORT_CHECKARGS("Expected a string.");
+                }
+                if (buf[currpos] == 'S' && !arg[stackpos].data.string) {
+                    ABORT_CHECKARGS("Expected a non-null string.");
+                }
+                break;
+            case 'd':
+            case 'p':
+            case 'r':
+            case 't':
+            case 'e':
+            case 'f':
+            case 'D':
+            case 'P':
+            case 'R':
+            case 'T':
+            case 'E':
+            case 'F':
+                if (stackpos < 0) {
+                    ABORT_CHECKARGS("Stack underflow.");
+                }
+                if (arg[stackpos].type != PROG_OBJECT) {
+                    ABORT_CHECKARGS("Expected a dbref.");
+                }
+                ref = arg[stackpos].data.objref;
+                if ((ref >= db_top) || (ref < HOME)) {
+                    ABORT_CHECKARGS("Invalid dbref.");
+                }
+                switch (buf[currpos]) {
+                case 'D':
+                    if ((ref < 0) && (ref != HOME)) {
+                        ABORT_CHECKARGS("Invalid dbref.");
+                    }
+                    if (Typeof(ref) == TYPE_GARBAGE) {
+                        ABORT_CHECKARGS("Invalid dbref.");
+                    }
+                case 'd':
+                    if (ref < HOME) {
+                        ABORT_CHECKARGS("Invalid dbref.");
+                    }
+                    break;
 
-			case 'P':
-			    if (ref < 0)
-				ABORT_CHECKARGS("Expected player dbref.");
-			case 'p':
-			    if ((ref >= 0) && (Typeof(ref) != TYPE_PLAYER))
-				ABORT_CHECKARGS("Expected player dbref.");
-			    if (ref == HOME)
-				ABORT_CHECKARGS("Expected player dbref.");
-			    break;
+                case 'P':
+                    if (ref < 0) {
+                        ABORT_CHECKARGS("Expected player dbref.");
+                    }
+                case 'p':
+                    if ((ref >= 0) && (Typeof(ref) != TYPE_PLAYER)) {
+                        ABORT_CHECKARGS("Expected player dbref.");
+                    }
+                    if (ref == HOME) {
+                        ABORT_CHECKARGS("Expected player dbref.");
+                    }
+                    break;
 
-			case 'R':
-			    if ((ref < 0) && (ref != HOME))
-				ABORT_CHECKARGS("Expected room dbref.");
-			case 'r':
-			    if ((ref >= 0) && (Typeof(ref) != TYPE_ROOM))
-				ABORT_CHECKARGS("Expected room dbref.");
-			    break;
+                case 'R':
+                    if ((ref < 0) && (ref != HOME)) {
+                        ABORT_CHECKARGS("Expected room dbref.");
+                    }
+                case 'r':
+                    if ((ref >= 0) && (Typeof(ref) != TYPE_ROOM)) {
+                        ABORT_CHECKARGS("Expected room dbref.");
+                    }
+                    break;
 
-			case 'T':
-			    if (ref < 0)
-				ABORT_CHECKARGS("Expected thing dbref.");
-			case 't':
-			    if ((ref >= 0) && (Typeof(ref) != TYPE_THING))
-				ABORT_CHECKARGS("Expected thing dbref.");
-			    if (ref == HOME)
-				ABORT_CHECKARGS("Expected player dbref.");
-			    break;
+                case 'T':
+                    if (ref < 0) {
+                        ABORT_CHECKARGS("Expected thing dbref.");
+                    }
+                case 't':
+                    if ((ref >= 0) && (Typeof(ref) != TYPE_THING)) {
+                        ABORT_CHECKARGS("Expected thing dbref.");
+                    }
+                    if (ref == HOME) {
+                        ABORT_CHECKARGS("Expected player dbref.");
+                    }
+                    break;
 
-			case 'E':
-			    if (ref < 0)
-				ABORT_CHECKARGS("Expected exit dbref.");
-			case 'e':
-			    if ((ref >= 0) && (Typeof(ref) != TYPE_EXIT))
-				ABORT_CHECKARGS("Expected exit dbref.");
-			    if (ref == HOME)
-				ABORT_CHECKARGS("Expected player dbref.");
-			    break;
+                case 'E':
+                    if (ref < 0) {
+                        ABORT_CHECKARGS("Expected exit dbref.");
+                    }
+                case 'e':
+                    if ((ref >= 0) && (Typeof(ref) != TYPE_EXIT)) {
+                        ABORT_CHECKARGS("Expected exit dbref.");
+                    }
+                    if (ref == HOME) {
+                        ABORT_CHECKARGS("Expected player dbref.");
+                    }
+                    break;
 
-			case 'F':
-			    if (ref < 0)
-				ABORT_CHECKARGS("Expected program dbref.");
-			case 'f':
-			    if ((ref >= 0) && (Typeof(ref) != TYPE_PROGRAM))
-				ABORT_CHECKARGS("Expected program dbref.");
-			    if (ref == HOME)
-				ABORT_CHECKARGS("Expected player dbref.");
-			    break;
-		    }
-		    break;
-		case '?':
-		    if (stackpos < 0)
-			ABORT_CHECKARGS("Stack underflow.");
-		    break;
-		case 'l':
-		    if (stackpos < 0)
-			ABORT_CHECKARGS("Stack underflow.");
-		    if (arg[stackpos].type != PROG_LOCK)
-			ABORT_CHECKARGS("Expected a lock boolean expression.");
-		    break;
-		case 'v':
-		    if (stackpos < 0)
-			ABORT_CHECKARGS("Stack underflow.");
-		    if ((arg[stackpos].type != PROG_VAR) &&
-			    (arg[stackpos].type != PROG_LVAR))
-			ABORT_CHECKARGS("Expected a variable.");
-		    break;
-		case 'a':
-		    if (stackpos < 0)
-			ABORT_CHECKARGS("Stack underflow.");
-		    if (arg[stackpos].type != PROG_ADD)
-			ABORT_CHECKARGS("Expected a function address.");
-		    break;
-		case ' ':
-		    /* this is meaningless space.  Ignore it. */
-		    stackpos++;
-		    break;
-		default:
-		    abort_interp("Unkown argument type in expression.");
-		    break;
-	    }
+                case 'F':
+                    if (ref < 0) {
+                        ABORT_CHECKARGS("Expected program dbref.");
+                    }
+                case 'f':
+                    if ((ref >= 0) && (Typeof(ref) != TYPE_PROGRAM)) {
+                        ABORT_CHECKARGS("Expected program dbref.");
+                    }
+                    if (ref == HOME) {
+                        ABORT_CHECKARGS("Expected player dbref.");
+                    }
+                    break;
+                }
+                break;
+            case '?':
+                if (stackpos < 0) {
+                    ABORT_CHECKARGS("Stack underflow.");
+                }
+                break;
+            case 'l':
+                if (stackpos < 0) {
+                    ABORT_CHECKARGS("Stack underflow.");
+                }
+                if (arg[stackpos].type != PROG_LOCK) {
+                    ABORT_CHECKARGS("Expected a lock boolean expression.");
+                }
+                break;
+            case 'v':
+                if (stackpos < 0) {
+                    ABORT_CHECKARGS("Stack underflow.");
+                }
+                if ((arg[stackpos].type != PROG_VAR) && (arg[stackpos].type != PROG_LVAR)) {
+                    ABORT_CHECKARGS("Expected a variable.");
+                }
+                break;
+            case 'a':
+                if (stackpos < 0) {
+                    ABORT_CHECKARGS("Stack underflow.");
+                }
+                if (arg[stackpos].type != PROG_ADD) {
+                    ABORT_CHECKARGS("Expected a function address.");
+                }
+                break;
+            case ' ':
+                /* this is meaningless space.  Ignore it. */
+                stackpos++;
+                break;
+            default:
+                abort_interp("Unkown argument type in expression.");
+                break;
+            }
 
-	    currpos--;		/* decrement string index */
-	    stackpos--;		/* move on to next stack item down */
+            currpos--; /* decrement string index */
+            stackpos--; /* move on to next stack item down */
 
-	    /* are we expecting a repeat of the last argument or range? */
-	    if ((rngstktop > 0) && (rngstktyp[rngstktop - 1] == itsarepeat)) {
-		/* is the repeat is done yet? */
-		if (--rngstkcnt[rngstktop - 1] > 0) {
-		    /* no, repeat last argument or range */
-		    currpos = rngstkpos[rngstktop - 1];
-		} else {
-		    /* yes, we're done with this repeat */
-		    rngstktop--;
-		}
-	    }
-	}
-    }				/* while loop */
+            /* are we expecting a repeat of the last argument or range? */
+            if ((rngstktop > 0) && (rngstktyp[rngstktop - 1] == itsarepeat)) {
+                /* is the repeat is done yet? */
+                if (--rngstkcnt[rngstktop - 1] > 0) {
+                    /* no, repeat last argument or range */
+                    currpos = rngstkpos[rngstktop - 1];
+                } else {
+                    /* yes, we're done with this repeat */
+                    rngstktop--;
+                }
+            }
+        }
+    } /* while loop */
 
-    if (rngstktop > 0)
-	abort_interp("Badly formed argument expression.");
+    if (rngstktop > 0) {
+        abort_interp("Badly formed argument expression.");
+    }
     /* Oops. still haven't finished a range or repeat expression. */
 
-    CLEAR(oper1);		/* clear link to shared string */
+    CLEAR(oper1); /* clear link to shared string */
 }
 
-
-void
-prim_mode(PRIM_PROTOTYPE)
+void prim_mode(PRIM_PROTOTYPE)
 {
     CHECKOP(0);
     result = fr->multitask;
@@ -537,59 +572,62 @@ prim_mode(PRIM_PROTOTYPE)
     PushInt(result);
 }
 
-void
-prim_setmode(PRIM_PROTOTYPE)
+void prim_setmode(PRIM_PROTOTYPE)
 {
     CHECKOP(1);
     oper1 = POP();
-    if (oper1->type != PROG_INTEGER)
-	abort_interp("Invalid argument type.");
+    if (oper1->type != PROG_INTEGER) {
+        abort_interp("Invalid argument type.");
+    }
     result = oper1->data.number;
-    switch(result) {
-	case BACKGROUND:
-	    fr->been_background = 1;
-	    fr->writeonly = 1;
-	    break;
-	case FOREGROUND:
-	    if (fr->been_background)
-		abort_interp("Cannot FOREGROUND a BACKGROUNDed program.");
-	    break;
-	case PREEMPT:
-	    break;
-	default:
-	    abort_interp("Invalid mode.");
-	    break;
+    switch (result) {
+    case BACKGROUND:
+        fr->been_background = 1;
+        fr->writeonly = 1;
+        break;
+    case FOREGROUND:
+        if (fr->been_background) {
+            abort_interp("Cannot FOREGROUND a BACKGROUNDed program.");
+        }
+        break;
+    case PREEMPT:
+        break;
+    default:
+        abort_interp("Invalid mode.");
+        break;
     }
     fr->multitask = result;
     CLEAR(oper1);
 }
 
-
-void
-prim_interp(PRIM_PROTOTYPE)
+void prim_interp(PRIM_PROTOTYPE)
 {
     struct inst *oper1, *oper2, *oper3, *rv;
     char buf[BUFFER_LEN];
 
     CHECKOP(3);
-    oper3 = POP();    /* string -- top stack argument */
-    oper2 = POP();    /* dbref  --  trigger */
-    oper1 = POP();    /* dbref  --  Program to run */
+    oper3 = POP(); /* string -- top stack argument */
+    oper2 = POP(); /* dbref  --  trigger */
+    oper1 = POP(); /* dbref  --  Program to run */
 
-    if (!valid_object(oper1) || Typeof(oper1->data.objref) != TYPE_PROGRAM)
+    if (!valid_object(oper1) || Typeof(oper1->data.objref) != TYPE_PROGRAM) {
         abort_interp("Bad program reference. (1)");
-    if (!valid_object(oper2))
+    }
+    if (!valid_object(oper2)) {
         abort_interp("Bad object. (2)");
-    if ((mlev < 3) && !permissions(ProgUID, oper2->data.objref))
-	abort_interp("Permission denied.");
-    if (fr->level > 8)
+    }
+    if ((mlev < 3) && !permissions(ProgUID, oper2->data.objref)) {
+        abort_interp("Permission denied.");
+    }
+    if (fr->level > 8) {
         abort_interp("Interp call loops not allowed.");
+    }
     CHECKREMOTE(oper2->data.objref);
 
     strcpy(buf, match_args);
-    strcpy(match_args, oper3->data.string? oper3->data.string->data : "");
+    strcpy(match_args, oper3->data.string ? oper3->data.string->data : "");
     rv = interp(player, DBFETCH(player)->location, oper1->data.objref,
-			oper2->data.objref, PREEMPT, STD_HARDUID, 1);
+        oper2->data.objref, PREEMPT, STD_HARDUID, 1);
     strcpy(match_args, buf);
 
     CLEAR(oper3);
@@ -597,14 +635,12 @@ prim_interp(PRIM_PROTOTYPE)
     CLEAR(oper1);
 
     if (rv) {
-	if (rv->type < PROG_STRING) {
-	    push(arg, top, rv->type, MIPSCAST (&rv->data.number));
-	} else {
-	    push(arg, top, rv->type, MIPSCAST (rv->data.string));
-	}
+        if (rv->type < PROG_STRING) {
+            push(arg, top, rv->type, MIPSCAST(&rv->data.number));
+        } else {
+            push(arg, top, rv->type, MIPSCAST(rv->data.string));
+        }
     } else {
         PushNullStr;
     }
-
 }
-

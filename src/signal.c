@@ -9,9 +9,9 @@
  */
 
 #ifdef SOLARIS
-#  ifndef _POSIX_SOURCE
-#    define _POSIX_SOURCE  		/* Solaris needs this */
-#  endif
+#ifndef _POSIX_SOURCE
+#define _POSIX_SOURCE /* Solaris needs this */
+#endif
 #endif
 
 #include "config.h"
@@ -23,7 +23,7 @@
  * SunOS can't include signal.h and sys/signal.h, stupid broken OS.
  */
 #if defined(HAVE_SYS_SIGNAL_H) && !defined(SUN_OS)
-# include <sys/signal.h>
+#include <sys/signal.h>
 #endif
 
 #if defined(ULTRIX) || defined(_POSIX_VERSION)
@@ -34,7 +34,7 @@
 /*
  * Function prototypes
  */
-void    set_signals(void);
+void set_signals(void);
 RETSIGTYPE bailout(int);
 RETSIGTYPE sig_dump_status(int i);
 RETSIGTYPE sig_reap_resolver(int i);
@@ -42,7 +42,7 @@ RETSIGTYPE sig_reap_resolver(int i);
 #ifdef _POSIX_VERSION
 void our_signal(int signo, void (*sighandler)(int));
 #else
-# define our_signal(s,f) signal((s),(f))
+#define our_signal(s, f) signal((s), (f))
 #endif
 
 /*
@@ -56,8 +56,8 @@ void our_signal(int signo, void (*sighandler)(int));
 #ifdef _POSIX_VERSION
 void our_signal(int signo, void (*sighandler)(int))
 {
-    struct sigaction	act, oact;
-    
+    struct sigaction act, oact;
+
     act.sa_handler = sighandler;
     sigemptyset(&act.sa_mask);
     act.sa_flags = 0;
@@ -84,7 +84,7 @@ void our_signal(int signo, void (*sighandler)(int))
  * Called from main() and bailout()
  */
 #define SET_BAIL (bail ? SIG_DFL : bailout)
-#define SET_IGN  (bail ? SIG_DFL : SIG_IGN)
+#define SET_IGN (bail ? SIG_DFL : SIG_IGN)
 
 static void set_sigs_intern(int bail)
 {
@@ -150,11 +150,11 @@ void set_signals(void)
  */
 RETSIGTYPE bailout(int sig)
 {
-    char    message[1024];
+    char message[1024];
 
     /* turn off signals */
     set_sigs_intern(TRUE);
-    
+
     sprintf(message, "BAILOUT: caught signal %d", sig);
 
     panic(message);

@@ -60,7 +60,7 @@
 #include <strings.h>
 
 #if !defined(HAVE_STRNCASECMP)
-static int muck_strncasecmp(const char *s1, const char *s2, size_t n)
+static int muck_strncasecmp(const char* s1, const char* s2, size_t n)
 {
     unsigned char c1, c2;
 
@@ -84,366 +84,362 @@ static int muck_strncasecmp(const char *s1, const char *s2, size_t n)
  * Ok, directory stuff IS a bit ugly.
  */
 #if defined(DIRENT) || defined(_POSIX_VERSION)
-# include <dirent.h>
-# define NLENGTH(dirent) (strlen((dirent)->d_name))
+#include <dirent.h>
+#define NLENGTH(dirent) (strlen((dirent)->d_name))
 #else /* not (DIRENT or _POSIX_VERSION) */
-# define dirent direct
-# define NLENGTH(dirent) ((dirent)->d_namlen)
-# ifdef SYSNDIR
-#  include <sys/ndir.h>
-# endif /* SYSNDIR */
-# ifdef SYSDIR
-#  include <sys/dir.h>
-# endif /* SYSDIR */
-# ifdef NDIR
-#  include <ndir.h>
-# endif /* NDIR */
+#define dirent direct
+#define NLENGTH(dirent) ((dirent)->d_namlen)
+#ifdef SYSNDIR
+#include <sys/ndir.h>
+#endif /* SYSNDIR */
+#ifdef SYSDIR
+#include <sys/dir.h>
+#endif /* SYSDIR */
+#ifdef NDIR
+#include <ndir.h>
+#endif /* NDIR */
 #endif /* not (DIRENT or _POSIX_VERSION) */
 
 #if defined(DIRENT) || defined(_POSIX_VERSION) || defined(SYSNDIR) || defined(SYSDIR) || defined(NDIR)
-# define DIR_AVALIBLE
+#define DIR_AVALIBLE
 #endif
 
-void 
-spit_file_segment(dbref player, const char *filename, const char *seg)
+void spit_file_segment(dbref player, const char* filename, const char* seg)
 {
-    FILE   *f;
-    char    buf[BUFFER_LEN];
-    char    segbuf[BUFFER_LEN];
-    char   *p;
-    int     startline, endline, currline;
+    FILE* f;
+    char buf[BUFFER_LEN];
+    char segbuf[BUFFER_LEN];
+    char* p;
+    int startline, endline, currline;
 
     startline = endline = currline = 0;
     if (seg && *seg) {
-	strcpy(segbuf, seg);
-	for (p = segbuf; isdigit(*p); p++);
-	if (*p) {
-	    *p++ = '\0';
-	    startline = atoi(segbuf);
-	    while (*p && !isdigit(*p)) p++;
-	    if (*p) endline = atoi(p);
-	} else {
-	    endline = startline = atoi(segbuf);
-	}
+        strcpy(segbuf, seg);
+        for (p = segbuf; isdigit(*p); p++)
+            ;
+        if (*p) {
+            *p++ = '\0';
+            startline = atoi(segbuf);
+            while (*p && !isdigit(*p)) {
+                p++;
+            }
+            if (*p) {
+                endline = atoi(p);
+            }
+        } else {
+            endline = startline = atoi(segbuf);
+        }
     }
     if ((f = fopen(filename, "r")) == NULL) {
-	sprintf(buf, "Sorry, %s is missing.  Management has been notified.",
-		filename);
-	notify(player, buf);
-	stderr_log("spit_file: %s: %s", filename, strerror(errno));
+        sprintf(buf, "Sorry, %s is missing.  Management has been notified.",
+            filename);
+        notify(player, buf);
+        stderr_log("spit_file: %s: %s", filename, strerror(errno));
     } else {
-	while (fgets(buf, sizeof buf, f)) {
-	    for (p = buf; *p; p++)
-		if (*p == '\n') {
-		    *p = '\0';
-		    break;
-		}
-	    currline++;
-	    if ((!startline || (currline >= startline)) &&
-		    (!endline || (currline <= endline))) {
-		if (*buf) {
-		    notify(player, buf);
-		} else {
-		    notify(player, "  ");
-	        }
-	    }
-	}
-	fclose(f);
+        while (fgets(buf, sizeof buf, f)) {
+            for (p = buf; *p; p++) {
+                if (*p == '\n') {
+                    *p = '\0';
+                    break;
+                }
+            }
+            currline++;
+            if ((!startline || (currline >= startline)) && (!endline || (currline <= endline))) {
+                if (*buf) {
+                    notify(player, buf);
+                } else {
+                    notify(player, "  ");
+                }
+            }
+        }
+        fclose(f);
     }
 }
 
-void 
-spit_file(dbref player, const char *filename)
+void spit_file(dbref player, const char* filename)
 {
     spit_file_segment(player, filename, "");
 }
 
-
-void 
-index_file(dbref player, const char *onwhat, const char *file)
+void index_file(dbref player, const char* onwhat, const char* file)
 {
-    FILE   *f;
-    char    buf[BUFFER_LEN];
-    char    topic[BUFFER_LEN];
-    char   *p;
-    int     arglen, found;
+    FILE* f;
+    char buf[BUFFER_LEN];
+    char topic[BUFFER_LEN];
+    char* p;
+    int arglen, found;
 
     *topic = '\0';
     strcpy(topic, onwhat);
     if (*onwhat) {
-	strcat(topic, "|");
+        strcat(topic, "|");
     }
 
     if ((f = fopen(file, "r")) == NULL) {
-	sprintf(buf,
-		"Sorry, %s is missing.  Management has been notified.", file);
-	notify(player, buf);
-	stderr_log("help: No file %s!\n", file);
+        sprintf(buf,
+            "Sorry, %s is missing.  Management has been notified.", file);
+        notify(player, buf);
+        stderr_log("help: No file %s!\n", file);
     } else {
-	if (*topic) {
-	    arglen = strlen(topic);
-	    do {
-		do {
-		    if (!(fgets(buf, sizeof buf, f))) {
-			sprintf(buf, "Sorry, no help available on topic \"%s\"",
-				onwhat);
-			notify(player, buf);
-			fclose(f);
-			return;
-		    }
-		} while (*buf != '~');
-		do {
-		    if (!(fgets(buf, sizeof buf, f))) {
-			sprintf(buf, "Sorry, no help available on topic \"%s\"",
-				onwhat);
-			notify(player, buf);
-			fclose(f);
-			return;
-		    }
-		} while (*buf == '~');
-		p = buf;
-		found = 0;
-		buf[strlen(buf) - 1] = '|';
-		while (*p && !found) {
-		    if (strncasecmp(p, topic, arglen)) {
-			while (*p && (*p != '|')) p++;
-			if (*p) p++;
-		    } else {
-			found = 1;
-		    }
-		}
-	    } while (!found);
-	}
-	while (fgets(buf, sizeof buf, f)) {
-	    if (*buf == '~')
-		break;
-	    for (p = buf; *p; p++)
-		if (*p == '\n') {
-		    *p = '\0';
-		    break;
-		}
-	    if (*buf) {
-		notify(player, buf);
-	    } else {
-		notify(player, "  ");
-	    }
-	}
-	fclose(f);
+        if (*topic) {
+            arglen = strlen(topic);
+            do {
+                do {
+                    if (!(fgets(buf, sizeof buf, f))) {
+                        sprintf(buf, "Sorry, no help available on topic \"%s\"",
+                            onwhat);
+                        notify(player, buf);
+                        fclose(f);
+                        return;
+                    }
+                } while (*buf != '~');
+                do {
+                    if (!(fgets(buf, sizeof buf, f))) {
+                        sprintf(buf, "Sorry, no help available on topic \"%s\"",
+                            onwhat);
+                        notify(player, buf);
+                        fclose(f);
+                        return;
+                    }
+                } while (*buf == '~');
+                p = buf;
+                found = 0;
+                buf[strlen(buf) - 1] = '|';
+                while (*p && !found) {
+                    if (strncasecmp(p, topic, arglen)) {
+                        while (*p && (*p != '|')) {
+                            p++;
+                        }
+                        if (*p) {
+                            p++;
+                        }
+                    } else {
+                        found = 1;
+                    }
+                }
+            } while (!found);
+        }
+        while (fgets(buf, sizeof buf, f)) {
+            if (*buf == '~') {
+                break;
+            }
+            for (p = buf; *p; p++) {
+                if (*p == '\n') {
+                    *p = '\0';
+                    break;
+                }
+            }
+            if (*buf) {
+                notify(player, buf);
+            } else {
+                notify(player, "  ");
+            }
+        }
+        fclose(f);
     }
 }
-
 
 static int
-build_help_path(char *buf, size_t bufsize, const char *dir, const char *name)
+build_help_path(char* buf, size_t bufsize, const char* dir, const char* name)
 {
-	size_t dir_len = strlen(dir);
-	size_t name_len = strlen(name);
+    size_t dir_len = strlen(dir);
+    size_t name_len = strlen(name);
 
-	if (dir_len >= bufsize || name_len >= bufsize - dir_len - 1) {
-		return 0;
-	}
+    if (dir_len >= bufsize || name_len >= bufsize - dir_len - 1) {
+        return 0;
+    }
 
-	memcpy(buf, dir, dir_len);
-	buf[dir_len] = '/';
-	memcpy(buf + dir_len + 1, name, name_len + 1);
-	return 1;
+    memcpy(buf, dir, dir_len);
+    buf[dir_len] = '/';
+    memcpy(buf + dir_len + 1, name, name_len + 1);
+    return 1;
 }
 
-int 
-show_subfile(dbref player, const char *dir, const char *topic, const char *seg,
-	     int partial)
+int show_subfile(dbref player, const char* dir, const char* topic, const char* seg,
+    int partial)
 {
-    char   buf[256];
+    char buf[256];
     struct stat st;
 #ifdef DIR_AVALIBLE
-    DIR		*df;
-    struct dirent *dp;
-#endif 
+    DIR* df;
+    struct dirent* dp;
+#endif
 
-    if (!topic || !*topic) return 0;
+    if (!topic || !*topic) {
+        return 0;
+    }
 
     if ((*topic == '.') || (*topic == '~') || (index(topic, '/'))) {
-	return 0;
+        return 0;
     }
-    if (strlen(topic) > 63) return 0;
-
+    if (strlen(topic) > 63) {
+        return 0;
+    }
 
 #ifdef DIR_AVALIBLE
     /* TO DO: (1) exact match, or (2) partial match, but unique */
     *buf = 0;
 
-    if ((df = (DIR *) opendir(dir)))
-    {
-        while ((dp = readdir(df)))
-        {
-            if ((partial  && string_prefix(dp->d_name, topic)) ||
-                (!partial && !string_compare(dp->d_name, topic))
-                )
-            {
-				if (!build_help_path(buf, sizeof(buf), dir, dp->d_name)) {
-					closedir(df);
-					notify(player, "Help file path is too long.");
-					return 1;
-				}
+    if ((df = (DIR*)opendir(dir))) {
+        while ((dp = readdir(df))) {
+            if ((partial && string_prefix(dp->d_name, topic)) || (!partial && !string_compare(dp->d_name, topic))) {
+                if (!build_help_path(buf, sizeof(buf), dir, dp->d_name)) {
+                    closedir(df);
+                    notify(player, "Help file path is too long.");
+                    return 1;
+                }
                 break;
             }
         }
         closedir(df);
     }
-    
-    if (!*buf)
-    {
-	if (!build_help_path(buf, sizeof(buf), dir, topic)) {
-		notify(player, "Help file path is too long.");
-		return 1;
-	}
+
+    if (!*buf) {
+        if (!build_help_path(buf, sizeof(buf), dir, topic)) {
+            notify(player, "Help file path is too long.");
+            return 1;
+        }
     }
 #else /* !DIR_AVALIBLE */
     sprintf(buf, "%s/%s", dir, topic);
 #endif /* !DIR_AVALIBLE */
 
     if (stat(buf, &st)) {
-	return 0;
+        return 0;
     } else {
-	spit_file_segment(player, buf, seg);
-	return 1;
+        spit_file_segment(player, buf, seg);
+        return 1;
     }
 }
 
-
-void 
-do_man(dbref player, char *topic, char *seg)
+void do_man(dbref player, char* topic, char* seg)
 {
-    if (show_subfile(player, MAN_DIR, topic, seg, FALSE)) return;
+    if (show_subfile(player, MAN_DIR, topic, seg, FALSE)) {
+        return;
+    }
     index_file(player, topic, MAN_FILE);
 }
 
-
-void 
-do_mpihelp(dbref player, char *topic, char *seg)
+void do_mpihelp(dbref player, char* topic, char* seg)
 {
-    if (show_subfile(player, MPI_DIR, topic, seg, FALSE)) return;
+    if (show_subfile(player, MPI_DIR, topic, seg, FALSE)) {
+        return;
+    }
     index_file(player, topic, MPI_FILE);
 }
 
-
-void 
-do_help(dbref player, char *topic, char *seg)
+void do_help(dbref player, char* topic, char* seg)
 {
-    if (show_subfile(player, HELP_DIR, topic, seg, FALSE)) return;
+    if (show_subfile(player, HELP_DIR, topic, seg, FALSE)) {
+        return;
+    }
     index_file(player, topic, HELP_FILE);
 }
 
-
-void 
-do_news(dbref player, char *topic, char *seg)
+void do_news(dbref player, char* topic, char* seg)
 {
-    if (show_subfile(player, NEWS_DIR, topic, seg, FALSE)) return;
+    if (show_subfile(player, NEWS_DIR, topic, seg, FALSE)) {
+        return;
+    }
     index_file(player, topic, NEWS_FILE);
 }
 
-
-void 
-add_motd_text_fmt(const char *text)
+void add_motd_text_fmt(const char* text)
 {
-    char    buf[80];
-    const char *p = text;
-    int     count = 4;
+    char buf[80];
+    const char* p = text;
+    int count = 4;
 
     buf[0] = buf[1] = buf[2] = buf[3] = ' ';
     while (*p) {
-	while (*p && (count < 68))
-	    buf[count++] = *p++;
-	while (*p && !isspace(*p) && (count < 76))
-	    buf[count++] = *p++;
-	buf[count] = '\0';
-	log2file(MOTD_FILE, "%s", buf);
-	while (*p && isspace(*p))
-	    p++;
-	count = 0;
+        while (*p && (count < 68)) {
+            buf[count++] = *p++;
+        }
+        while (*p && !isspace(*p) && (count < 76)) {
+            buf[count++] = *p++;
+        }
+        buf[count] = '\0';
+        log2file(MOTD_FILE, "%s", buf);
+        while (*p && isspace(*p)) {
+            p++;
+        }
+        count = 0;
     }
 }
 
-
-void 
-do_motd(dbref player, char *text)
+void do_motd(dbref player, char* text)
 {
-    time_t  lt;
+    time_t lt;
 
     if (!*text || !Wizard(OWNER(player))) {
-	spit_file(player, MOTD_FILE);
-	return;
+        spit_file(player, MOTD_FILE);
+        return;
     }
     if (!string_compare(text, "clear")) {
-	unlink(MOTD_FILE);
-	log2file(MOTD_FILE, "%s %s", "- - - - - - - - - - - - - - - - - - -",
-		 "- - - - - - - - - - - - - - - - - - -");
-	notify(player, "MOTD cleared.");
-	return;
+        unlink(MOTD_FILE);
+        log2file(MOTD_FILE, "%s %s", "- - - - - - - - - - - - - - - - - - -",
+            "- - - - - - - - - - - - - - - - - - -");
+        notify(player, "MOTD cleared.");
+        return;
     }
     lt = current_systime;
     log2file(MOTD_FILE, "%.16s", ctime(&lt));
     add_motd_text_fmt(text);
     log2file(MOTD_FILE, "%s %s", "- - - - - - - - - - - - - - - - - - -",
-	     "- - - - - - - - - - - - - - - - - - -");
+        "- - - - - - - - - - - - - - - - - - -");
     notify(player, "MOTD updated.");
 }
 
-
-void 
-do_info(dbref player, const char *topic, const char *seg)
+void do_info(dbref player, const char* topic, const char* seg)
 {
-    char	*buf;
+    char* buf;
 #ifdef DIR_AVALIBLE
-    DIR		*df;
-    struct dirent *dp;
+    DIR* df;
+    struct dirent* dp;
 #endif
-    int		f;
-    int		cols;
+    int f;
+    int cols;
 
     if (*topic) {
-        if (!show_subfile(player, INFO_DIR, topic, seg, TRUE))
-	{
-	    notify(player, NO_INFO_MSG);
-	}
+        if (!show_subfile(player, INFO_DIR, topic, seg, TRUE)) {
+            notify(player, NO_INFO_MSG);
+        }
     } else {
 #ifdef DIR_AVALIBLE
-	buf = (char *) calloc(1, 80);
-	(void) strcpy(buf, "    ");
-	f = 0;
-	cols = 0;
-	if ((df = (DIR *) opendir(INFO_DIR)))
-	{
-	    while ((dp = readdir(df)))
-	    {
-		
-		if (*(dp->d_name) != '.') 
-		{
-		    if (!f)
-			notify(player, "Available information files are:");
-		    if ((cols++ > 2) || 
-			((strlen(buf) + strlen(dp->d_name)) > 63)) 
-		    {
-			notify(player, buf);
-			(void) strcpy(buf, "    ");
-			cols = 0;
-		    }
-		    (void) strcat(strcat(buf, dp->d_name), " ");
-		    f = strlen(buf);
-		    while ((f % 20) != 4)
-			buf[f++] = ' ';
-		    buf[f] = '\0';
-		}
-	    }
-	    closedir(df);
-	}
-	if (f)
-	    notify(player, buf);
-	else
-	    notify(player, "No information files are available.");
-	free(buf);
+        buf = (char*)calloc(1, 80);
+        (void)strcpy(buf, "    ");
+        f = 0;
+        cols = 0;
+        if ((df = (DIR*)opendir(INFO_DIR))) {
+            while ((dp = readdir(df))) {
+
+                if (*(dp->d_name) != '.') {
+                    if (!f) {
+                        notify(player, "Available information files are:");
+                    }
+                    if ((cols++ > 2) || ((strlen(buf) + strlen(dp->d_name)) > 63)) {
+                        notify(player, buf);
+                        (void)strcpy(buf, "    ");
+                        cols = 0;
+                    }
+                    (void)strcat(strcat(buf, dp->d_name), " ");
+                    f = strlen(buf);
+                    while ((f % 20) != 4) {
+                        buf[f++] = ' ';
+                    }
+                    buf[f] = '\0';
+                }
+            }
+            closedir(df);
+        }
+        if (f) {
+            notify(player, buf);
+        } else {
+            notify(player, "No information files are available.");
+        }
+        free(buf);
 #else /* !DIR_AVALIBLE */
-	notify(player, "Index not available on this system.");
+        notify(player, "Index not available on this system.");
 #endif /* !DIR_AVALIBLE */
     }
 }

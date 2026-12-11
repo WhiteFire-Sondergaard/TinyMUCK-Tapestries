@@ -1,27 +1,25 @@
 /* strings */
-extern const char *tp_dumpwarn_mesg;
-extern const char *tp_deltawarn_mesg;
-extern const char *tp_dumpdeltas_mesg;
-extern const char *tp_dumping_mesg;
-extern const char *tp_dumpdone_mesg;
+extern const char* tp_dumpwarn_mesg;
+extern const char* tp_deltawarn_mesg;
+extern const char* tp_dumpdeltas_mesg;
+extern const char* tp_dumping_mesg;
+extern const char* tp_dumpdone_mesg;
 
-extern const char *tp_penny;
-extern const char *tp_pennies;
-extern const char *tp_cpenny;
-extern const char *tp_cpennies;
+extern const char* tp_penny;
+extern const char* tp_pennies;
+extern const char* tp_cpenny;
+extern const char* tp_cpennies;
 
-extern const char *tp_muckname ;
-extern const char *tp_rwho_passwd;
-extern const char *tp_rwho_server;
+extern const char* tp_muckname;
+extern const char* tp_rwho_passwd;
+extern const char* tp_rwho_server;
 
-extern const char *tp_huh_mesg;
-extern const char *tp_leave_mesg;
-extern const char *tp_idle_mesg;
-extern const char *tp_register_mesg;
-extern const char *tp_playermax_warnmesg;
-extern const char *tp_playermax_bootmesg;
-
-
+extern const char* tp_huh_mesg;
+extern const char* tp_leave_mesg;
+extern const char* tp_idle_mesg;
+extern const char* tp_register_mesg;
+extern const char* tp_playermax_warnmesg;
+extern const char* tp_playermax_bootmesg;
 
 /* times */
 extern int tp_rwho_interval;
@@ -31,8 +29,6 @@ extern int tp_monolithic_interval;
 extern int tp_clean_interval;
 extern int tp_aging_time;
 extern int tp_maxidle;
-
-
 
 /* integers */
 extern int tp_max_object_endowment;
@@ -66,12 +62,8 @@ extern int tp_free_frames_pool;
 extern int tp_listen_mlev;
 extern int tp_playermax_limit;
 
-
-
 /* dbrefs */
 extern dbref tp_player_start;
-
-
 
 /* booleans */
 extern int tp_hostnames;
@@ -110,6 +102,5 @@ extern int tp_idleboot;
 extern int tp_playermax;
 
 extern int tune_count_parms();
-extern void tune_load_parms_from_file(FILE *f, dbref player, int cnt);
-extern void tune_save_parms_to_file(FILE *f);
-
+extern void tune_load_parms_from_file(FILE* f, dbref player, int cnt);
+extern void tune_save_parms_to_file(FILE* f);

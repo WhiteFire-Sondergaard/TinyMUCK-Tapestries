@@ -17,20 +17,20 @@
  *
  * Revision 1.6  90/09/18  08:06:32  rearl
  * Moved some stuff in from config.h.
- * 
+ *
  * Revision 1.5  90/09/13  06:34:46  rearl
  * PROP_PRIVATE added for unreadable properties.
- * 
+ *
  * Revision 1.4  90/08/27  14:09:25  rearl
  * Provision for read-only properties: '_' signals these.
- * 
+ *
  * Revision 1.3  90/08/09  21:01:21  rearl
  * Took out some useless stuff, fixed tabs.
- * 
+ *
  * Revision 1.2  90/07/19  23:14:44  casie
  * Removed log comments from top.
- * 
- * 
+ *
+ *
  */
 
 #include "copyright.h"
@@ -38,24 +38,20 @@
 
 /* penny related stuff */
 /* amount of object endowment, based on cost */
-#define OBJECT_ENDOWMENT(cost) (((cost)-5)/5)
-#define OBJECT_DEPOSIT(endow) ((endow)*5+4)
-
+#define OBJECT_ENDOWMENT(cost) (((cost) - 5) / 5)
+#define OBJECT_DEPOSIT(endow) ((endow) * 5 + 4)
 
 /* timing stuff */
-#define TIME_MINUTE(x)  (60 * (x))                /* 60 seconds */
-#define TIME_HOUR(x)    ((x) * (TIME_MINUTE(60))) /* 60 minutes */
-#define TIME_DAY(x)     ((x) * (TIME_HOUR(24)))   /* 24 hours   */
+#define TIME_MINUTE(x) (60 * (x)) /* 60 seconds */
+#define TIME_HOUR(x) ((x) * (TIME_MINUTE(60))) /* 60 minutes */
+#define TIME_DAY(x) ((x) * (TIME_HOUR(24))) /* 24 hours   */
 
+#define MAX_OUTPUT 65536 /* maximum amount of queued output */
 
-#define MAX_OUTPUT 65536        /* maximum amount of queued output */
-
-#define DB_INITIAL_SIZE 100  /* initial malloc() size for the db */
+#define DB_INITIAL_SIZE 100 /* initial malloc() size for the db */
 
 /* The maximum number of ports that the muck can listen for connections on. */
 #define MAX_LISTEN_PORTS 16
-
-
 
 /* User interface low level commands */
 #define QUIT_COMMAND "QUIT"
@@ -69,14 +65,12 @@
 /* Used for breaking out of muf READs or for stopping foreground programs. */
 #define BREAK_COMMAND "@Q"
 
-#define EXIT_DELIMITER ';'      /* delimiter for lists of exit aliases  */
-#define MAX_LINKS 50    /* maximum number of destinations for an exit */
+#define EXIT_DELIMITER ';' /* delimiter for lists of exit aliases  */
+#define MAX_LINKS 50 /* maximum number of destinations for an exit */
 
+#define PCREATE_FLAGS (BUILDER) /* default flag bits for created players */
 
-
-#define PCREATE_FLAGS (BUILDER)   /* default flag bits for created players */
-
-#define GLOBAL_ENVIRONMENT ((dbref) 0)  /* parent of all rooms.  Always #0 */
+#define GLOBAL_ENVIRONMENT ((dbref)0) /* parent of all rooms.  Always #0 */
 
 /* magic cookies (not chocolate chip) :) */
 
@@ -101,15 +95,14 @@
 #define POSE_TOKEN ':'
 #define OVERIDE_TOKEN '!'
 
-
 /* @edit'or stuff */
 
-#define EXIT_INSERT "."         /* character to exit from insert mode    */
+#define EXIT_INSERT "." /* character to exit from insert mode    */
 #define INSERT_COMMAND 'i'
 #define DELETE_COMMAND 'd'
-#define QUIT_EDIT_COMMAND   'q'
+#define QUIT_EDIT_COMMAND 'q'
 #define COMPILE_COMMAND 'c'
-#define LIST_COMMAND   'l'
+#define LIST_COMMAND 'l'
 #define EDITOR_HELP_COMMAND 'h'
 #define KILL_COMMAND 'k'
 #define SHOW_COMMAND 's'
@@ -120,7 +113,7 @@
 #define PUBLICS_COMMAND 'p'
 
 /* maximum number of arguments */
-#define MAX_ARG  2
+#define MAX_ARG 2
 
 /* Usage comments:
    Line numbers start from 1, so when an argument variable is equal to 0, it
@@ -128,4 +121,3 @@
 
    I've chosen to put the parameters before the command, because this should
    more or less make the players get used to the idea of forth coding..     */
-

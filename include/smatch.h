@@ -13,4 +13,3 @@ extern char *strchr(), *strrchr();
 # endif
 #endif
 */
-

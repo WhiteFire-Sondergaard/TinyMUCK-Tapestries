@@ -7,12 +7,11 @@
 #include <assert.h>
 #include <signal.h>
 
-int SSL_get_error(const SSL *ssl, int ret);
+int SSL_get_error(const SSL* ssl, int ret);
 
 static int forced_error = -1;
 
-int
-test_SSL_get_error(const SSL *ssl, int ret)
+int test_SSL_get_error(const SSL* ssl, int ret)
 {
     return forced_error < 0 ? SSL_get_error(ssl, ret) : forced_error;
 }
@@ -26,8 +25,8 @@ nonblocking(int fd)
 }
 
 static void
-make_pair(SSL_CTX *server_ctx, SSL_CTX *client_ctx,
-          struct descriptor_data *server, SSL **client, int *client_fd)
+make_pair(SSL_CTX* server_ctx, SSL_CTX* client_ctx,
+    struct descriptor_data* server, SSL** client, int* client_fd)
 {
     int fds[2];
 
@@ -47,8 +46,8 @@ make_pair(SSL_CTX *server_ctx, SSL_CTX *client_ctx,
 }
 
 static void
-make_tcp_pair(SSL_CTX *server_ctx, SSL_CTX *client_ctx,
-              struct descriptor_data *server, SSL **client, int *client_fd)
+make_tcp_pair(SSL_CTX* server_ctx, SSL_CTX* client_ctx,
+    struct descriptor_data* server, SSL** client, int* client_fd)
 {
     struct sockaddr_in addr;
     socklen_t len = sizeof addr;
@@ -58,12 +57,12 @@ make_tcp_pair(SSL_CTX *server_ctx, SSL_CTX *client_ctx,
     memset(&addr, 0, sizeof addr);
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    assert(bind(listener, (struct sockaddr *)&addr, sizeof addr) == 0);
+    assert(bind(listener, (struct sockaddr*)&addr, sizeof addr) == 0);
     assert(listen(listener, 1) == 0);
-    assert(getsockname(listener, (struct sockaddr *)&addr, &len) == 0);
+    assert(getsockname(listener, (struct sockaddr*)&addr, &len) == 0);
     *client_fd = socket(AF_INET, SOCK_STREAM, 0);
     assert(*client_fd >= 0);
-    assert(connect(*client_fd, (struct sockaddr *)&addr, sizeof addr) == 0);
+    assert(connect(*client_fd, (struct sockaddr*)&addr, sizeof addr) == 0);
     memset(server, 0, sizeof *server);
     server->descriptor = accept(listener, NULL, NULL);
     assert(server->descriptor >= 0);
@@ -80,7 +79,7 @@ make_tcp_pair(SSL_CTX *server_ctx, SSL_CTX *client_ctx,
 }
 
 static void
-handshake(struct descriptor_data *server, SSL *client)
+handshake(struct descriptor_data* server, SSL* client)
 {
     int server_done = 0, client_done = 0, i;
 
@@ -89,9 +88,9 @@ handshake(struct descriptor_data *server, SSL *client)
         if (!client_done) {
             ERR_clear_error();
             ret = SSL_connect(client);
-            if (ret == 1)
+            if (ret == 1) {
                 client_done = 1;
-            else {
+            } else {
                 err = SSL_get_error(client, ret);
                 assert(err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE);
             }
@@ -101,22 +100,23 @@ handshake(struct descriptor_data *server, SSL *client)
             errno = 0;
             ret = SSL_accept(server->ssl);
             err = errno;
-            if (ret == 1)
+            if (ret == 1) {
                 server_done = 1;
-            else {
+            } else {
                 err = tls_operation_error(server, "SSL_accept", ret, err);
                 assert(err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE);
             }
         }
-        if (!server_done || !client_done)
+        if (!server_done || !client_done) {
             usleep(1000);
+        }
     }
     assert(server_done && client_done);
     server->ssl_accepted = 1;
 }
 
 static void
-read_log(FILE *log, char *buf, size_t size)
+read_log(FILE* log, char* buf, size_t size)
 {
     size_t n;
     fflush(stderr);
@@ -127,16 +127,15 @@ read_log(FILE *log, char *buf, size_t size)
     rewind(log);
 }
 
-int
-main(int argc, char **argv)
+int main(int argc, char** argv)
 {
     SSL_CTX *server_ctx, *client_ctx, *bad_ctx;
     struct descriptor_data server, bad, eof_server, reset_server;
     SSL *client, *bad_client, *eof_client, *reset_client;
     int client_fd, bad_fd, eof_fd, reset_fd, ret, saved_errno, i;
-    struct linger reset_linger = {1, 0};
+    struct linger reset_linger = { 1, 0 };
     int old_stderr;
-    FILE *log;
+    FILE* log;
     char text[8192], byte;
 
     assert(argc == 3);
@@ -246,7 +245,8 @@ main(int argc, char **argv)
     make_tcp_pair(server_ctx, client_ctx, &reset_server, &reset_client, &reset_fd);
     handshake(&reset_server, reset_client);
     assert(setsockopt(reset_fd, SOL_SOCKET, SO_LINGER,
-                      &reset_linger, sizeof reset_linger) == 0);
+               &reset_linger, sizeof reset_linger)
+        == 0);
     SSL_free(reset_client);
     close(reset_fd);
     tls_begin_operation(&reset_server, "SSL_read");

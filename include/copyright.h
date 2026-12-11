@@ -11,13 +11,13 @@
  *
  * Revision 1.2  90/07/19  23:08:47  casie
  * Removed comment log from top.
- * 
- * 
+ *
+ *
  */
 /* -*-C-*-
 
 Copyright (c) 1989, 1990 by David Applegate, James Aspnes, Timothy Freeman,
-			    Bennet Yee, and Na Choon Piaw (lachesis).
+                Bennet Yee, and Na Choon Piaw (lachesis).
 
 This material was developed by the above-mentioned authors.
 Permission to copy this software, to redistribute it, and to use it
@@ -47,4 +47,3 @@ University, nor of any adaptation thereof in any advertising,
 promotional, or sales literature without prior written consent from
 the authors, Carnegie-Mellon University and Bell Communications Research
 in each case. */
-
