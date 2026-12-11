@@ -120,6 +120,15 @@
 #define SSL_KEY_FILE "data/ssl_key.pem" /* SSL Certificate and Key */
 #define SSL_CA_DIR "/etc/ssl/certs/" /* Dir containing SSL CA */
 
+/*
+ * Restrict TLS 1.2 to forward-secret AEAD ciphers (ECDHE/DHE with AES-GCM or
+ * ChaCha20-Poly1305), refusing CBC and static-RSA suites. TLS 1.3 is
+ * unaffected, and TLS 1.0/1.1 are always refused. Disabled until players have
+ * had time to update older clients; until then, logins using those suites
+ * trigger the _obsolete_crypto event.
+ */
+#undef LOCKOUT_OBSOLETE_CRYPT
+
 #define DELTAFILE_NAME "data/deltas-file" /* The file for deltas */
 #define PARMFILE_NAME "data/parmfile.cfg" /* The file for config parms */
 #define WORDLIST_FILE "data/wordlist.txt" /* File for compression dict. */

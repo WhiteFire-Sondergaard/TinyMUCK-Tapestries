@@ -15,11 +15,23 @@ TLS errors also include the descriptor, peer address (as shown in the status
 log's ACCEPT line), operation and OpenSSL error details.
 Routine peer and network failures are omitted: connection resets, timeouts,
 unreachable hosts or networks and broken pipes when they are unambiguous socket
-errors, plus a lone OpenSSL "unexpected eof while reading" or "http request"
-error. Disconnects remain in the status log.
+errors, plus OpenSSL "unexpected eof while reading" or "http request" errors
+accompanied only by those routine socket errors. Disconnects remain in the
+status log.
 Run the TLS error-handling regression tests with `sh tests/run_tls_errors.sh`.
 Run the stderr logging tests with `sh tests/run_stderr_log.sh`.
 Standalone utilities built manually must link `src/stderr_log.c`.
+
+TLS connections require TLS 1.2 or newer at OpenSSL's default security level.
+Define LOCKOUT_OBSOLETE_CRYPT in include/config.h to also limit TLS 1.2 to
+forward-secret AEAD ciphers (no CBC or static-RSA key exchange).
+
+When a player connects over plain telnet (via login or MUF descr_setuser), the
+server queues programs on the `_insecure_protocol` property of the player and
+their environment, up to #0, like `_connect`. A TLS 1.2 login that negotiated
+a suite outside that forward-secret AEAD list instead queues `_obsolete_crypto`
+and writes an OBSOLETE CRYPTO line to the status log. The event argument is the
+descriptor number of the connection.
 
 Formatting C and C++:
 

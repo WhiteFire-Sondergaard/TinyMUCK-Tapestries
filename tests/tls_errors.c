@@ -276,6 +276,48 @@ int main(int argc, char** argv)
     closesock(&bad);
     SSL_free(bad_client);
     close(bad_fd);
+    assert(tls_obsolete_crypto(server.ssl));
+    {
+        static const struct {
+            int version;
+            const char* cipher;
+            int obsolete;
+        } cases[] = {
+            { TLS1_2_VERSION, "AES128-GCM-SHA256", 1 },
+            { TLS1_2_VERSION, "ECDHE-RSA-AES128-SHA", 1 },
+            { TLS1_2_VERSION, "ECDHE-RSA-AES128-GCM-SHA256", 0 },
+            { TLS1_2_VERSION, "DHE-RSA-CHACHA20-POLY1305", 0 },
+            { TLS1_3_VERSION, NULL, 0 },
+        };
+        SSL_CTX* modern_ctx = SSL_CTX_new(TLS_server_method());
+
+        assert(modern_ctx);
+        assert(SSL_CTX_use_certificate_file(modern_ctx, argv[1], SSL_FILETYPE_PEM) == 1);
+        assert(SSL_CTX_use_PrivateKey_file(modern_ctx, argv[2], SSL_FILETYPE_PEM) == 1);
+        assert(SSL_CTX_set_dh_auto(modern_ctx, 1) == 1);
+        for (i = 0; i < (int)(sizeof cases / sizeof cases[0]); i++) {
+            SSL_CTX* cctx = SSL_CTX_new(TLS_client_method());
+            struct descriptor_data cs;
+            SSL* cc;
+            int cfd;
+
+            assert(cctx);
+            assert(SSL_CTX_set_min_proto_version(cctx, cases[i].version) == 1);
+            assert(SSL_CTX_set_max_proto_version(cctx, cases[i].version) == 1);
+            if (cases[i].cipher) {
+                assert(SSL_CTX_set_cipher_list(cctx, cases[i].cipher) == 1);
+            }
+            make_pair(modern_ctx, cctx, &cs, &cc, &cfd);
+            handshake(&cs, cc);
+            assert(tls_obsolete_crypto(cs.ssl) == cases[i].obsolete);
+            closesock(&cs);
+            SSL_free(cc);
+            close(cfd);
+            SSL_CTX_free(cctx);
+        }
+        SSL_CTX_free(modern_ctx);
+        read_log(log, text, sizeof text);
+    }
     closesock(&server);
     SSL_free(client);
     close(client_fd);

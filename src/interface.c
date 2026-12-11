@@ -189,6 +189,17 @@ struct socks {
 
 SSL_CTX* ctx;
 
+/*
+ * TLS 1.2 suites that are forward-secret and AEAD. LOCKOUT_OBSOLETE_CRYPT
+ * restricts TLS 1.2 to these; otherwise other suites raise _obsolete_crypto.
+ */
+#define MODERN_TLS12_CIPHERS                                                \
+    "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:"            \
+    "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:"            \
+    "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:"            \
+    "DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384:"                  \
+    "DHE-RSA-CHACHA20-POLY1305"
+
 /* Shared by startup and @sslreload so a reload cannot weaken the TLS policy. */
 static SSL_CTX*
 new_server_ssl_ctx(void)
@@ -199,6 +210,12 @@ new_server_ssl_ctx(void)
         SSL_CTX_free(new_ctx);
         return NULL;
     }
+#ifdef LOCKOUT_OBSOLETE_CRYPT
+    if (new_ctx && !SSL_CTX_set_cipher_list(new_ctx, MODERN_TLS12_CIPHERS)) {
+        SSL_CTX_free(new_ctx);
+        return NULL;
+    }
+#endif
     return new_ctx;
 }
 
@@ -243,6 +260,7 @@ static int tls_operation_error(struct descriptor_data* d, const char* operation,
 static int tls_write(struct descriptor_data* d, const char* buf, int len);
 void announce_connect(dbref);
 static void announce_disconnect(struct descriptor_data*);
+static void announce_connection_security(struct descriptor_data*);
 char* time_format_1(long);
 char* time_format_2(long);
 void init_descriptor_lookup();
@@ -2236,6 +2254,7 @@ check_connect(struct descriptor_data* d, const char* msg)
                 DBFETCH(d->player)->sp.player.block = 0;
                 spit_file(player, MOTD_FILE);
                 announce_connect(player);
+                announce_connection_security(d);
                 interact_warn(player);
                 if (sanity_violated && Wizard(player)) {
                     notify(player, "#########################################################################");
@@ -2273,6 +2292,7 @@ check_connect(struct descriptor_data* d, const char* msg)
                     DBFETCH(d->player)->sp.player.block = 0;
                     spit_file(player, MOTD_FILE);
                     announce_connect(player);
+                    announce_connection_security(d);
                     con_players_curr++;
                 }
             }
@@ -2824,6 +2844,59 @@ void announce_connect(dbref player)
     return;
 }
 
+static int
+tls_obsolete_crypto(SSL* ssl)
+{
+    static const char modern[] = MODERN_TLS12_CIPHERS;
+    const char* cipher = SSL_get_cipher_name(ssl);
+    const char* found;
+    size_t len;
+
+    if (SSL_version(ssl) >= TLS1_3_VERSION) {
+        return 0;
+    }
+    if (!cipher || !*cipher) {
+        return 1;
+    }
+    len = strlen(cipher);
+    for (found = strstr(modern, cipher); found; found = strstr(found + 1, cipher)) {
+        if ((found == modern || found[-1] == ':') && (found[len] == ':' || found[len] == '\0')) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/*
+ * Queue _insecure_protocol programs for a player who logged in over plain
+ * telnet, or _obsolete_crypto programs for a TLS login that negotiated a
+ * suite outside MODERN_TLS12_CIPHERS. The argument is the descriptor number,
+ * so a program can target that connection even if the player has others open.
+ */
+static void
+announce_connection_security(struct descriptor_data* d)
+{
+    const char* propname;
+    char buf[32];
+
+    if (!d->connected) {
+        return;
+    }
+    if (!d->ssl) {
+        propname = "_insecure_protocol";
+    } else if (tls_obsolete_crypto(d->ssl)) {
+        log_status("OBSOLETE CRYPTO: descriptor %d player %s(%d) from %s using %s %s\n",
+            d->descriptor, NAME(d->player), d->player, d->ip_address,
+            SSL_get_version(d->ssl), SSL_get_cipher_name(d->ssl));
+        propname = "_obsolete_crypto";
+    } else {
+        return;
+    }
+    sprintf(buf, "%d", d->descriptor);
+    envpropqueue(d->player, getloc(d->player), NOTHING, d->player, NOTHING,
+        propname, buf, 1, 1);
+}
+
 static void
 announce_disconnect(struct descriptor_data* d)
 {
@@ -3200,6 +3273,7 @@ int pset_user(int c, dbref who)
             update_desc_count_table();
             remember_player_descr(who, d->descriptor);
             announce_connect(who);
+            announce_connection_security(d);
         }
         return 1;
     }
