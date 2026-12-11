@@ -1545,6 +1545,9 @@ shutdownsock(struct descriptor_data* d)
     if (d->username) {
         free((void*)d->username);
     }
+    if (d->ip_address) {
+        free((void*)d->ip_address);
+    }
     FREE(d);
     ndescriptors--;
     log_status("CONCOUNT: There are now %d open connections.\n", ndescriptors);
@@ -1714,18 +1717,82 @@ queue_string(struct descriptor_data* d, const char* s)
     return queue_write(d, s, strlen(s));
 }
 
+static const char*
+tls_peer(struct descriptor_data* d)
+{
+    return d->ip_address ? d->ip_address : "unknown";
+}
+
+#define TLS_MAX_QUEUED_ERRORS 16
+
+static void
+tls_log_error(struct descriptor_data* d, const char* operation,
+    const char* label, unsigned long error)
+{
+    char message[256];
+
+    ERR_error_string_n(error, message, sizeof message);
+    stderr_log("TLS descriptor=%d ip=%s operation=%s %s=%s",
+        d->descriptor, tls_peer(d), operation, label, message);
+}
+
 static void
 tls_log_error_queue(struct descriptor_data* d, const char* operation,
     const char* label)
 {
     unsigned long error;
-    char message[256];
 
     while ((error = ERR_get_error()) != 0) {
-        ERR_error_string_n(error, message, sizeof message);
-        stderr_log("TLS descriptor=%d operation=%s %s=%s",
-            d->descriptor, operation, label, message);
+        tls_log_error(d, operation, label, error);
     }
+}
+
+static int
+tls_routine_syscall_errno(int saved_errno)
+{
+    switch (saved_errno) {
+    case ECONNRESET:
+    case ETIMEDOUT:
+    case EHOSTUNREACH:
+    case ENETUNREACH:
+    case EPIPE:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/*
+ * A queue is routine when it holds only known-benign TLS reasons and routine
+ * socket errors, such as the EPIPE OpenSSL records when an alert cannot be sent
+ * to a peer that already closed the connection.
+ */
+static int
+tls_routine_error_queue(const unsigned long* errors, int count,
+    int require_tls_reason)
+{
+    int i, has_tls_reason = 0;
+
+    for (i = 0; i < count; i++) {
+        int reason = ERR_GET_REASON(errors[i]);
+
+        switch (ERR_GET_LIB(errors[i])) {
+        case ERR_LIB_SYS:
+            if (!tls_routine_syscall_errno(reason)) {
+                return 0;
+            }
+            break;
+        case ERR_LIB_SSL:
+            if (reason != SSL_R_HTTP_REQUEST && reason != SSL_R_UNEXPECTED_EOF_WHILE_READING) {
+                return 0;
+            }
+            has_tls_reason = 1;
+            break;
+        default:
+            return 0;
+        }
+    }
+    return has_tls_reason || !require_tls_reason;
 }
 
 static void
@@ -1739,24 +1806,36 @@ static int
 tls_operation_error(struct descriptor_data* d, const char* operation,
     int ret, int saved_errno)
 {
+    unsigned long errors[TLS_MAX_QUEUED_ERRORS], error;
     int ssl_error = SSL_get_error(d->ssl, ret);
+    int count = 0, i, routine;
 
     if (ssl_error == SSL_ERROR_WANT_READ || ssl_error == SSL_ERROR_WANT_WRITE || ssl_error == SSL_ERROR_ZERO_RETURN) {
         return ssl_error;
     }
 
     d->ssl_failed = 1;
-    if (ssl_error == SSL_ERROR_SYSCALL && (saved_errno == ECONNRESET || saved_errno == ETIMEDOUT) && ERR_peek_error() == 0) {
+    while (count < TLS_MAX_QUEUED_ERRORS && (error = ERR_get_error()) != 0) {
+        errors[count++] = error;
+    }
+    routine = ERR_peek_error() == 0
+        && ((ssl_error == SSL_ERROR_SYSCALL && tls_routine_syscall_errno(saved_errno)
+                && tls_routine_error_queue(errors, count, 0))
+            || (ssl_error == SSL_ERROR_SSL && tls_routine_error_queue(errors, count, 1)));
+    if (routine) {
         return ssl_error;
     }
 
     if (ssl_error == SSL_ERROR_SYSCALL) {
-        stderr_log("TLS descriptor=%d operation=%s ret=%d ssl_error=%d errno=%d (%s)",
-            d->descriptor, operation, ret, ssl_error, saved_errno,
+        stderr_log("TLS descriptor=%d ip=%s operation=%s ret=%d ssl_error=%d errno=%d (%s)",
+            d->descriptor, tls_peer(d), operation, ret, ssl_error, saved_errno,
             saved_errno ? strerror(saved_errno) : "no system error reported");
     } else {
-        stderr_log("TLS descriptor=%d operation=%s ret=%d ssl_error=%d",
-            d->descriptor, operation, ret, ssl_error);
+        stderr_log("TLS descriptor=%d ip=%s operation=%s ret=%d ssl_error=%d",
+            d->descriptor, tls_peer(d), operation, ret, ssl_error);
+    }
+    for (i = 0; i < count; i++) {
+        tls_log_error(d, operation, "openssl-error", errors[i]);
     }
     tls_log_error_queue(d, operation, "openssl-error");
     return ssl_error;

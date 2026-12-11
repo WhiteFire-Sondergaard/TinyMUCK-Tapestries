@@ -35,6 +35,7 @@ make_pair(SSL_CTX* server_ctx, SSL_CTX* client_ctx,
     nonblocking(fds[1]);
     memset(server, 0, sizeof *server);
     server->descriptor = fds[0];
+    server->ip_address = "192.0.2.10";
     server->ssl = SSL_new(server_ctx);
     *client = SSL_new(client_ctx);
     *client_fd = fds[1];
@@ -175,7 +176,8 @@ int main(int argc, char** argv)
     assert(tls_operation_error(&bad, "SSL_accept", ret, saved_errno) == SSL_ERROR_SSL);
     assert(bad.ssl_failed && ERR_peek_error() == 0);
     read_log(log, text, sizeof text);
-    assert(strstr(text, "operation=SSL_accept ret="));
+    assert(strstr(text, "ip=192.0.2.10 operation=SSL_accept ret="));
+    assert(strstr(text, "ip=192.0.2.10 operation=SSL_accept openssl-error="));
     assert(strstr(text, "no shared cipher"));
 
     /* A foreign queued error must not turn a retryable read into a failure. */
@@ -201,9 +203,10 @@ int main(int argc, char** argv)
 
     /* Model socket errors without depending on network timeout timing. */
     forced_error = SSL_ERROR_SYSCALL;
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < 5; i++) {
+        static const int routine_errnos[] = { ECONNRESET, ETIMEDOUT, EHOSTUNREACH, ENETUNREACH, EPIPE };
         server.ssl_failed = 0;
-        tls_operation_error(&server, "SSL_read", -1, i ? ETIMEDOUT : ECONNRESET);
+        tls_operation_error(&server, "SSL_read", -1, routine_errnos[i]);
         assert(server.ssl_failed);
         read_log(log, text, sizeof text);
         assert(text[0] == '\0');
@@ -218,6 +221,16 @@ int main(int argc, char** argv)
     read_log(log, text, sizeof text);
     assert(strstr(text, "operation=SSL_write ret=-1") && strstr(text, strerror(EIO)));
     forced_error = SSL_ERROR_SSL;
+    ERR_raise(ERR_LIB_SSL, SSL_R_HTTP_REQUEST);
+    tls_operation_error(&server, "SSL_accept", -1, 0);
+    assert(ERR_peek_error() == 0);
+    read_log(log, text, sizeof text);
+    assert(text[0] == '\0');
+    ERR_raise(ERR_LIB_SSL, SSL_R_WRONG_VERSION_NUMBER);
+    tls_operation_error(&server, "SSL_accept", -1, 0);
+    read_log(log, text, sizeof text);
+    assert(strstr(text, "wrong version number"));
+    /* A benign error paired with another error is still reported. */
     ERR_raise(ERR_LIB_SSL, SSL_R_NO_SHARED_CIPHER);
     ERR_raise(ERR_LIB_SSL, SSL_R_UNEXPECTED_EOF_WHILE_READING);
     tls_operation_error(&server, "SSL_read", -1, ECONNRESET);
@@ -237,9 +250,9 @@ int main(int argc, char** argv)
     saved_errno = errno;
     assert(ret <= 0);
     assert(tls_operation_error(&eof_server, "SSL_read", ret, saved_errno) == SSL_ERROR_SSL);
-    assert(eof_server.ssl_failed);
+    assert(eof_server.ssl_failed && ERR_peek_error() == 0);
     read_log(log, text, sizeof text);
-    assert(strstr(text, "unexpected eof while reading"));
+    assert(text[0] == '\0');
     closesock(&eof_server);
 
     make_tcp_pair(server_ctx, client_ctx, &reset_server, &reset_client, &reset_fd);
