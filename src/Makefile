@@ -189,6 +189,12 @@ depend:
 prototype:
 	cproto -DNOPROTO -I ../include/ -o ../include/proto.h ${PROTSRC} interface.c version.c
 
+# Reformat source files
+.PHONY: fmt format
+
+format fmt:
+	git ls-files -z ':/*.c' ':/*.h' | xargs -0 -r clang-format-22 -i --style=file
+
 ########################################################
 # Cleanup stuff.
 #
