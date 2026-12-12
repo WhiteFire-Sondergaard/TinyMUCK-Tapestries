@@ -1,6 +1,9 @@
 This is the TinyMUCK server that Tapestries MUCK uses. It is based on the TinyMUCK FB server.
 
-Copyrights and Licenses vary from public domain to GPL. Please see individual files for more information. For my (WhiteFire's) contributions: Public domain.
+Copyrights and Licenses vary from public domain to specific licenses with their own terms. 
+Please see individual files for more information. 
+For my (WhiteFire's) contributions: Public domain.
+Because of the varied licenses GPL code can not sanely be added to the project.
 
 This version of the server is expected to be end of lifed for a new one in not quite near future. It is posted here to build in Lua to the Muck and a new security system for a transition period before the new server is complete.
 
