@@ -9,5 +9,12 @@ resolver
 topwords
 *.swp
 mssp.txt
+
+# Private runtime databases, reset backups, and credential sidecars.
+/base/data/std-db.*
+/base/data/deltas-file*
+/base.test/
+/backups/
+password-map*.yaml
 base/restart.orig
 base/backup.orig

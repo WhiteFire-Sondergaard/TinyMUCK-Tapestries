@@ -34,8 +34,6 @@ objects:
     flags: [wizard]
     mucker_level: 3
     pennies: 0
-    password:
-      env: SEED_ADMIN_BCRYPT
     contents: [{ref: lib_cases}, {ref: macro_compress}]
 
   start_room:

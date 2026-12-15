@@ -698,8 +698,7 @@ void do_newpassword(dbref player, const char* name, const char* password)
         return;
     } else if ((victim = lookup_player(name)) == NOTHING) {
         notify(player, "No such player.");
-    } else if (!hashed && *password != '\0' && !ok_password(password)) {
-        /* Wiz can set null passwords, but not bad passwords */
+    } else if (!hashed && !ok_password(password)) {
         notify(player, "Bad password");
 
 #ifdef GOD_PRIV

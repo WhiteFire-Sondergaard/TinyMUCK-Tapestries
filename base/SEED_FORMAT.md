@@ -114,11 +114,11 @@ Type-specific fields:
 | Type | Fields |
 | --- | --- |
 | `room` | `dropto` reference, default `nothing`. |
-| `player` | Required `home` and `password`; integer `pennies`, default `0`. |
+| `player` | Required `home`; integer `pennies`, default `0`. Credentials are supplied separately. |
 | `thing` | Required `home`; integer `value`, default `0`. |
 | `exit` | Ordered `destinations` references, default `[]`. |
 | `program` | Required `source` mapping. |
-| `garbage` | Retained for export/numbering holes; no source, password, home, or destinations. |
+| `garbage` | Retained for export/numbering holes; no source, home, or destinations. |
 
 Fields belonging to another object type are errors. Ownership, locations,
 homes, droptos, and destinations must satisfy the target server's type and
@@ -229,18 +229,63 @@ types, and ranges against the target server's parameter table. Omitted values
 use that backend version's defaults. Export records every stored parameter;
 unknown parameters must produce an explicit unsupported-input error.
 
-A player's `password` is `{env: VARIABLE_NAME}`. The variable supplies an
-already-generated canonical bcrypt hash, not plaintext, using the same
-60-character `$2a$`/`$2b$`/`$2y$` and cost `10` through `12` restrictions as the
-server's hash-taking password commands. Missing or invalid credentials abort
-the build. Never invent a default login or log the variable's value.
+Seed YAML contains **no passwords, hashes, environment-variable names, or
+credential-file paths**. Credentials are optional external inputs to the future
+builder, supplied with an explicit `--password-map /private/password-map.yaml`
+option. Never automatically discover a map, read `.env`, or use a login default.
 
-Normal export substitutes an environment-variable requirement for each
-player's password. It does not write hashes into YAML. A later private
-credential-export mechanism may preserve hashes separately with explicit
-consent and restrictive permissions; that is outside v1. Rebuilding an export
-requires supplying credential inputs, and must never erase existing passwords
-as a side effect of redaction.
+The private map is a separate YAML document with `version: 1` and a `players`
+mapping keyed by exactly the same symbolic player IDs as the seed. Each entry
+contains exactly one of `hash` (a canonical bcrypt string) or `disabled: true`.
+Reject duplicate/unknown IDs, non-player IDs, unknown fields, and invalid hashes.
+Hash validation uses the same 60-character `$2a$`/`$2b$`/`$2y$` and cost `10`
+through `12` restrictions as the server's hash-taking password commands.
+
+The map must be a regular, non-symlink file owned by the invoking user, with no
+group/other permissions, and stored outside the repository. Treat it as
+sensitive credential material, including in backups. Do not log its values.
+The seed and any private map are separate deliverables, never a shared archive
+or an embedded credential section.
+
+For a player absent from the map, the normal interactive builder prompts
+privately for and confirms a password, then hashes it locally. Unattended builds
+fail if a credential is missing. An explicitly supplied invalid hash is always
+an error, never treated as a missing entry.
+
+The explicit **`--allow-missing-passwords`** build option instead uses the
+nonempty **`!` disabled-login marker** for unspecified players, without prompting.
+It does not disable players with valid supplied hashes. A `disabled: true` map
+entry deliberately locks that account regardless of the missing-entry policy.
+There is no guessed password, random password to retain, or blank hash; the
+server requires every login to have a nonempty supplied password and a canonical
+stored bcrypt hash with a supported prefix and cost. Missing, empty, malformed,
+legacy non-bcrypt hashes, and the disabled marker all refuse login, including
+for `#1`. A valid bcrypt hash of an empty password cannot enable blank login.
+
+Normal export produces credential-free seed YAML. An explicit private-map
+export option may write hashes and disabled entries to a separate owner-only
+file, without overwriting an existing map by default. Export uses the same
+generated player IDs for the seed and map; do not match credentials by display
+name or dbref. Never convert an unsupported existing password format into a
+different credential silently.
+
+Rebuilding an export requires a map, interactive entry, or an explicit choice
+to disable missing accounts. Credential equivalence is guaranteed only when
+the corresponding map is supplied. The default export is intentionally
+decoupled from existing login credentials, not a complete credential backup.
+
+### Offline account recovery
+
+[muckctl.py](muckctl.py) implements `password-reset <username>` independently of
+the future builder. It privately prompts twice and replaces exactly the named
+player's password field in a complete Foxen5 dump. It supports `#1` without
+requiring another in-game wizard, and can enable an account carrying `!`.
+
+Reset requires an offline instance, no delta file, no pending normal/PANIC output
+dump, and no appended delta sections in the input. It retains a private backup
+and publishes the updated database atomically under the controller's lock.
+It never accepts passwords through command arguments or environment variables.
+See [operational safeguards](README.md#offline-password-recovery).
 
 ## Reverse export and round-trip contract
 

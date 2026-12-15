@@ -76,6 +76,32 @@ fixture_player(const char* name, int wizard, const char* hash)
 }
 
 static void
+reject_login_hash(const char* stored)
+{
+    dbref player;
+
+    for (player = 1; player <= 4; player += 3) {
+        const char* saved = DBFETCH(player)->sp.player.password;
+        char target[16];
+
+        snprintf(target, sizeof target, "#%d", player);
+        DBFETCH(player)->sp.player.password = stored;
+        assert(!check_password(player, NULL));
+        assert(!check_password(player, ""));
+        assert(!check_password(player, "registration-password"));
+        assert(!check_password(player, "password"));
+        assert(connect_player(NAME(player), "") == NOTHING);
+        assert(connect_player(NAME(player), "registration-password") == NOTHING);
+        assert(connect_player(target, "password") == NOTHING);
+        if (stored) {
+            assert(!check_password(player, stored));
+            assert(connect_player(NAME(player), stored) == NOTHING);
+        }
+        DBFETCH(player)->sp.player.password = saved;
+    }
+}
+
+static void
 reject_hash(const char* hash)
 {
     const char* old = DBFETCH(4)->sp.player.password;
@@ -97,6 +123,7 @@ reject_hash(const char* hash)
     assert(DBFETCH(tp_player_start)->contents == contents);
     assert(logged == old_logged);
     assert(lookup_player("Rejected") == NOTHING);
+    reject_login_hash(hash);
 }
 
 static void
@@ -161,7 +188,7 @@ int main(int argc, char** argv)
 {
     static const char* prefixes[] = { "$2a$", "$2b$", "$2y$" };
     static const char* invalid[] = {
-        "", "plaintext", "*0", "*1", "abJnggxhB/yWI",
+        NULL, "", "!", "!disabled", "plaintext", "*0", "*1", "abJnggxhB/yWI",
         "$1$salt$qJH7.N4xYta3aEG/dfqo/0", "$6$salt$invalid"
     };
     const char* password = "registration-password";
@@ -200,6 +227,20 @@ int main(int argc, char** argv)
     }
     assert(!check_password(4, "wrong-password"));
     assert(!check_password(4, hash)); /* A hash is not a login credential. */
+
+    {
+        const char* saved = DBFETCH(4)->sp.player.password;
+        char empty_hash[61];
+
+        result = crypt("", "$2b$10$......................");
+        assert(result && strlen(result) == 60);
+        strcpy(empty_hash, result);
+        assert(ok_password_hash(empty_hash));
+        DBFETCH(4)->sp.player.password = empty_hash;
+        assert(!check_password(4, ""));
+        assert(connect_player("Victim", "") == NOTHING);
+        DBFETCH(4)->sp.player.password = saved;
+    }
 
     for (i = 0; i < (int)(sizeof invalid / sizeof *invalid); i++) {
         reject_hash(invalid[i]);
@@ -288,11 +329,19 @@ int main(int argc, char** argv)
     assert(connect_player("Plaintext", password) == created);
     do_newpassword(2, "Plaintext", "replacement");
     assert(connect_player("Plaintext", "replacement") == created);
+    before = logged;
+    const char* saved = DBFETCH(created)->sp.player.password;
+    object_flag_type saved_flags = FLAGS(created);
     do_newpassword(2, "Plaintext", "");
-    assert(check_password(created, ""));
+    assert(!strcmp(notices[2], "Bad password"));
+    assert(DBFETCH(created)->sp.player.password == saved);
+    assert(FLAGS(created) == saved_flags && logged == before);
+    assert(!check_password(created, ""));
+    assert(connect_player("Plaintext", "") == NOTHING);
+    assert(check_password(created, "replacement"));
     do_newpassword(2, "Plaintext", "bad password");
     assert(!strcmp(notices[2], "Bad password"));
-    assert(check_password(created, ""));
+    assert(check_password(created, "replacement"));
     do_newpassword(2, "Plaintext", hash);
     assert(strcmp(DBFETCH(created)->sp.player.password, hash));
     assert(check_password(created, hash)); /* No flag still means plaintext. */

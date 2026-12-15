@@ -84,9 +84,7 @@ dbref connect_player(const char* name, const char* password)
         return NOTHING;
     }
 
-    if (DBFETCH(player)->sp.player.password
-        && *DBFETCH(player)->sp.player.password
-        && !check_password(player, password)) {
+    if (!check_password(player, password)) {
         return NOTHING;
     }
 
@@ -176,13 +174,13 @@ int check_password(dbref player, const char* password)
 {
     const char* p = DBFETCH(player)->sp.player.password; // Fetch the password
 
-    // No password? Never true.
-    if (!p) {
+    if (!password || !*password || !ok_password_hash(p)) {
         return FALSE;
     }
 
     // Hash the password and compare hashes
-    if (strcmp(crypt(password, p), p) == 0) {
+    const char* hashed = crypt(password, p);
+    if (hashed && strcmp(hashed, p) == 0) {
         return TRUE;
     }
 

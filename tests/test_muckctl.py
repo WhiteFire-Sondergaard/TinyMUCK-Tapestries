@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "base/muckctl.py"
@@ -56,6 +57,21 @@ def free_port():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         return str(listener.getsockname()[1])
+
+
+def foxen_dump(compressed=False):
+    lines = [b"***Foxen5 TinyMUCK DUMP Format***", b"6",
+             b"3" if compressed else b"1", b"1", b"player_start=#0"]
+    if compressed:
+        lines.extend([b"#1"] * 4096)
+    for ref, kind, name in ((5, 6, b"Garbage"), (4, 4, b"#1"), (3, 2, b"Exit"),
+                            (2, 1, b"Thing"), (1, 3, b"SeedWizard"), (0, 0, b"Room")):
+        lines.extend([f"#{ref}".encode(), name, b"-1", b"-1", b"-1", str(kind).encode(),
+                      b"0", b"0", b"0", b"0", b"*Props*", b"note:2:opaque\x80#1", b"*End*"])
+        lines.extend({0: [b"-1", b"-1", b"1"], 1: [b"0", b"-1", b"1", b"0"],
+                      2: [b"2", b"0", b"1", b"1"], 3: [b"0", b"-1", b"0", b"!"],
+                      4: [b"1"], 6: []}[kind])
+    return b"\n".join([*lines, ctl.END]) + b"\n"
 
 
 class ControlTests(unittest.TestCase):
@@ -240,6 +256,145 @@ class ControlTests(unittest.TestCase):
             for current in (test, live):
                 if current.root.exists():
                     ctl.stop(current)
+
+    def test_password_reset_changes_only_god_password_and_keeps_private_backup(self):
+        for compressed in (False, True):
+            with self.subTest(compressed=compressed):
+                original = foxen_dump(compressed)
+                self.settings.db_in.write_bytes(original)
+                output = io.StringIO()
+                with patch.object(ctl.getpass, "getpass", side_effect=["test-password", "test-password"]), \
+                        contextlib.redirect_stdout(output):
+                    self.assertEqual(ctl.main(["password-reset", "seedwizard", "--config", str(self.config)]), 0)
+                updated = self.settings.db_in.read_bytes()
+                with self.settings.db_in.open("rb") as stream:
+                    begin, end, _ = ctl.password_field(stream, "SeedWizard")
+                hashed = updated[begin:end].rstrip(b"\n")
+                self.assertRegex(hashed, rb"^\$2b\$12\$")
+                self.assertEqual(len(hashed), 60)
+                self.assertEqual(updated[:begin] + b"!\n" + updated[end:], original)
+                self.assertNotIn("test-password", output.getvalue())
+                self.assertNotIn(hashed.decode(), output.getvalue())
+                self.assertEqual(self.settings.db_in.stat().st_mode & 0o777, 0o600)
+                backups = list(self.settings.db_in.parent.glob("*.password-reset-*.bak"))
+                self.assertTrue(any(path.read_bytes() == original for path in backups))
+                self.assertTrue(all(path.stat().st_mode & 0o777 == 0o600 for path in backups))
+                library = ctl.ctypes.CDLL(ctl.ctypes.util.find_library("crypt"))
+                library.crypt.argtypes = [ctl.ctypes.c_char_p, ctl.ctypes.c_char_p]
+                library.crypt.restype = ctl.ctypes.c_char_p
+                self.assertEqual(library.crypt(b"test-password", hashed), hashed)
+
+    def test_password_reset_rejects_pending_files_before_prompting(self):
+        original = foxen_dump()
+        self.settings.db_in.write_bytes(original)
+        for path in (self.settings.db_out, Path(str(self.settings.db_out) + ".PANIC"), self.root / "data/deltas-file"):
+            with self.subTest(path=path), patch.object(ctl.getpass, "getpass") as prompt:
+                path.write_bytes(b"")
+                try:
+                    self.assertEqual(self.command("password-reset", "SeedWizard"), 1)
+                    prompt.assert_not_called()
+                    self.assertEqual(self.settings.db_in.read_bytes(), original)
+                    self.assertTrue(path.exists())
+                finally:
+                    path.unlink()
+
+    def test_password_reset_rejects_bad_dumps_and_nonplayers(self):
+        for dump, name in ((foxen_dump() + DELTA, "SeedWizard"),
+                           (foxen_dump()[:-20], "SeedWizard"), (DUMP, "SeedWizard"),
+                           (foxen_dump(), "missing"), (foxen_dump(), "#1")):
+            with self.subTest(name=name, size=len(dump)), patch.object(ctl.getpass, "getpass") as prompt:
+                self.settings.db_in.write_bytes(dump)
+                self.assertEqual(self.command("password-reset", name), 1)
+                self.assertEqual(self.settings.db_in.read_bytes(), dump)
+                prompt.assert_not_called()
+
+    def test_password_reset_rejects_bad_entry_without_writing(self):
+        original = foxen_dump()
+        self.settings.db_in.write_bytes(original)
+        for passwords in (["first", "second"], ["", ""], ["with space", "with space"],
+                          ["x" * 73, "x" * 73], ["non-ascii-\u00e9"] * 2):
+            with self.subTest(passwords=passwords), patch.object(ctl.getpass, "getpass", side_effect=passwords):
+                self.assertEqual(self.command("password-reset", "SeedWizard"), 1)
+                self.assertEqual(self.settings.db_in.read_bytes(), original)
+                self.assertFalse(list(self.root.glob("data/*.password-reset-*.bak")))
+        with patch.object(ctl.getpass, "getpass", side_effect=ctl.getpass.GetPassWarning("no terminal")):
+            self.assertEqual(self.command("password-reset", "SeedWizard"), 1)
+
+    def test_password_reset_dry_run_validates_without_prompt_or_backup(self):
+        original = foxen_dump()
+        self.settings.db_in.write_bytes(original)
+        with patch.object(ctl.getpass, "getpass") as prompt:
+            self.assertEqual(self.command("password-reset", "SeedWizard", "--dry-run"), 0)
+            prompt.assert_not_called()
+        self.assertEqual(self.settings.db_in.read_bytes(), original)
+        self.assertFalse(list(self.root.glob("data/*.password-reset-*.bak")))
+
+    def test_password_reset_rechecks_pending_files_after_prompt(self):
+        original = foxen_dump()
+        self.settings.db_in.write_bytes(original)
+
+        def entry(_):
+            self.settings.db_out.write_bytes(DUMP)
+            return "test-password"
+
+        with patch.object(ctl.getpass, "getpass", side_effect=entry):
+            self.assertEqual(self.command("password-reset", "SeedWizard"), 1)
+        self.assertEqual(self.settings.db_in.read_bytes(), original)
+
+    def test_password_reset_refuses_database_changed_during_prompt(self):
+        original = foxen_dump()
+        changed = original.replace(b"SeedWizard", b"NewWizardX")
+        self.settings.db_in.write_bytes(original)
+
+        def entry(_):
+            self.settings.db_in.write_bytes(changed)
+            return "test-password"
+
+        with patch.object(ctl.getpass, "getpass", side_effect=entry):
+            self.assertEqual(self.command("password-reset", "SeedWizard"), 1)
+        self.assertEqual(self.settings.db_in.read_bytes(), changed)
+        self.assertFalse(list(self.root.glob("data/*.password-reset-*.bak")))
+
+    def test_password_reset_failed_replace_keeps_original_and_backup(self):
+        original = foxen_dump()
+        self.settings.db_in.write_bytes(original)
+        with patch.object(ctl.getpass, "getpass", side_effect=["test-password"] * 2), \
+                patch.object(ctl.os, "replace", side_effect=OSError("replacement failed")):
+            self.assertEqual(self.command("password-reset", "SeedWizard"), 1)
+        self.assertEqual(self.settings.db_in.read_bytes(), original)
+        backups = list(self.root.glob("data/*.password-reset-*.bak"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_bytes(), original)
+        self.assertFalse(list(self.root.glob("data/.muckctl-password-*")))
+
+    def test_password_reset_preserves_crlf_records(self):
+        original = foxen_dump().replace(b"\n", b"\r\n")
+        self.settings.db_in.write_bytes(original)
+        with patch.object(ctl.getpass, "getpass", side_effect=["test-password"] * 2):
+            self.assertEqual(self.command("password-reset", "SeedWizard"), 0)
+        updated = self.settings.db_in.read_bytes()
+        with self.settings.db_in.open("rb") as stream:
+            begin, end, newline = ctl.password_field(stream, "SeedWizard")
+        self.assertEqual(newline, b"\r\n")
+        self.assertEqual(updated[:begin] + b"!\r\n" + updated[end:], original)
+
+    def test_password_reset_detects_live_server_without_pid_file(self):
+        current = replace(self.settings, ports=(free_port(),), timeout=5)
+        pidfile = self.root / "netmuck.pid"
+        try:
+            self.assertEqual(self.command("start", "--ports", *current.ports), 0)
+            saved = pidfile.read_bytes()
+            with patch.object(ctl.getpass, "getpass") as prompt:
+                self.assertEqual(self.command("password-reset", "SeedWizard"), 1)
+                pidfile.unlink()
+                try:
+                    with self.assertRaisesRegex(ctl.ControlError, "found server process"):
+                        ctl.reset_safe(current)
+                finally:
+                    pidfile.write_bytes(saved)
+                prompt.assert_not_called()
+        finally:
+            ctl.stop(current)
 
 
 if __name__ == "__main__":

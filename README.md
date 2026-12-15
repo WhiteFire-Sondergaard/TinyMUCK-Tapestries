@@ -86,4 +86,12 @@ Protect hashes in transit and at rest. Redaction does not remove passwords or
 hashes from existing logs or from the registration system.
 Run the password command regression tests with `sh tests/run_password_hash.sh`.
 
+Login requires a nonempty supplied password and a canonical bcrypt hash with
+a supported prefix and cost (as described above). Missing, blank, malformed,
+and legacy non-bcrypt stored hashes all refuse login, including for `#1`.
+The `!` marker is one such invalid hash used to disable accounts. Wizards
+cannot set blank passwords. Accounts with unsupported hashes require a reset;
+offline recovery is available through
+the [base controller's password-reset command](base/README.md#offline-password-recovery).
+
 -- WhiteWizard

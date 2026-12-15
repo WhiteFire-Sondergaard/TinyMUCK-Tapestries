@@ -3,10 +3,13 @@
 
 import argparse
 import configparser
+import ctypes
+import ctypes.util
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
 import fcntl
+import getpass
 import os
 from pathlib import Path
 import re
@@ -19,7 +22,8 @@ import sys
 import tarfile
 import tempfile
 import time
-from typing import Iterator
+from typing import BinaryIO, Iterator
+import warnings
 
 
 END = b"***END OF DUMP***"
@@ -58,7 +62,8 @@ class Settings:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("command", choices=("start", "restart", "stop", "status", "backup"))
+    result.add_argument("command", choices=("start", "restart", "stop", "status", "backup", "password-reset"))
+    result.add_argument("username", nargs="?", help="player name for password-reset")
     result.add_argument("--config", type=Path, default=Path(__file__).resolve().with_name("muckctl.ini"))
     for name in ("game-dir", "binary", "db-in", "db-out", "db-old", "backup-dir", "test-dir"):
         result.add_argument("--" + name)
@@ -66,7 +71,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--server-arg", action="append", help="use --server-arg=-wizonly")
     result.add_argument("--timeout", type=float)
     result.add_argument("--test", action="store_true", help="operate in an isolated test directory")
-    result.add_argument("--dry-run", action="store_true", help="print the plan without writing or launching")
+    result.add_argument("--dry-run", action="store_true", help="check/print the plan without database changes or launching")
     result.add_argument("--label", default="", help="optional backup filename label")
     return result
 
@@ -371,9 +376,208 @@ def backup(settings: Settings, label: str) -> Path:
     return target
 
 
+def password_field(stream: BinaryIO, username: str) -> tuple[int, int, bytes]:
+    """Validate a full Foxen5 dump and locate one player's password record."""
+    def line() -> bytes:
+        value = stream.readline()
+        if not value.endswith(b"\n"):
+            raise ControlError("Incomplete Foxen5 database record")
+        return value[:-1].removesuffix(b"\r")
+
+    def integer() -> int:
+        value = line()
+        if not re.fullmatch(rb"-?\d+", value):
+            raise ControlError("Invalid integer in Foxen5 database")
+        return int(value)
+
+    if line() != b"***Foxen5 TinyMUCK DUMP Format***":
+        raise ControlError("Password reset supports full Foxen5 dumps only")
+    count, flags = integer(), integer()
+    if count < 0 or flags not in (0, 1, 2, 3):
+        raise ControlError("Invalid Foxen5 header")
+    if flags & 1:
+        parameters = integer()
+        if parameters < 0:
+            raise ControlError("Invalid Foxen5 parameter count")
+        for _ in range(parameters):
+            line()
+    if flags & 2:
+        for _ in range(4096):
+            line()
+    seen = set()
+    matches = []
+    target = username.encode("utf-8").lower()
+    while True:
+        marker = line()
+        if marker == END:
+            break
+        if not re.fullmatch(rb"#\d+", marker):
+            raise ControlError("Invalid Foxen5 object record or appended delta section")
+        ref = int(marker[1:])
+        if ref >= count or ref in seen:
+            raise ControlError("Invalid or duplicate Foxen5 object dbref")
+        seen.add(ref)
+        name = line()
+        for _ in range(3):
+            integer()
+        kind = integer() & 7
+        for _ in range(4):
+            integer()
+        if line() != b"*Props*":
+            raise ControlError("Unsupported Foxen5 property section")
+        while line() != b"*End*":
+            pass
+        if kind == 3:
+            for _ in range(3):
+                integer()
+            begin = stream.tell()
+            password = stream.readline()
+            if not password.endswith(b"\n"):
+                raise ControlError("Incomplete player password record")
+            if name.lower() == target:
+                matches.append((begin, stream.tell(), b"\r\n" if password.endswith(b"\r\n") else b"\n"))
+        elif kind in (0, 1, 4, 6):
+            for _ in range({0: 3, 1: 4, 4: 1, 6: 0}[kind]):
+                integer()
+        elif kind == 2:
+            destinations = integer()
+            if destinations < 0:
+                raise ControlError("Invalid exit destination count")
+            for _ in range(destinations + 1):
+                integer()
+        else:
+            raise ControlError("Unsupported Foxen5 object type")
+    if len(seen) != count or stream.read(1):
+        raise ControlError("Database has missing objects or appended data/deltas")
+    if len(matches) != 1:
+        raise ControlError("Player name not found or not unique in database")
+    return matches[0]
+
+
+def hash_password(password: str) -> bytes:
+    library_name = ctypes.util.find_library("crypt")
+    if library_name is None:
+        raise ControlError("libcrypt is required for bcrypt password reset")
+    library = ctypes.CDLL(library_name)
+    try:
+        gensalt, crypt = library.crypt_gensalt, library.crypt
+    except AttributeError as error:
+        raise ControlError("libcrypt lacks the required bcrypt functions") from error
+    gensalt.argtypes = [ctypes.c_char_p, ctypes.c_ulong, ctypes.c_char_p, ctypes.c_int]
+    gensalt.restype = ctypes.c_char_p
+    crypt.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+    crypt.restype = ctypes.c_char_p
+    salt = gensalt(b"$2b$", 12, os.urandom(16), 16)
+    if not salt:
+        raise ControlError("libcrypt could not generate a bcrypt salt")
+    hashed = crypt(password.encode("ascii"), salt)
+    if (not hashed or not re.fullmatch(rb"\$2[aby]\$1[0-2]\$[./A-Za-z0-9]{53}", hashed)
+            or hashed[28] not in b".Oeu" or hashed[59] not in b".CGKOSWaeimquy26"):
+        raise ControlError("libcrypt could not generate a canonical bcrypt hash")
+    return hashed
+
+
+def reset_safe(settings: Settings) -> None:
+    if running_pid(settings) is not None:
+        raise ControlError("Password reset requires an offline MUCK")
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if os.geteuid() != 0 and proc.stat().st_uid != os.geteuid():
+                continue
+            command = (proc / "cmdline").read_bytes().split(b"\0")
+            if (not command[0] or (os.fsencode(settings.binary) not in command
+                                  and Path(os.fsdecode(command[0])).name != settings.binary.name)):
+                continue
+            if (proc / "cwd").resolve(strict=True) == settings.root:
+                raise ControlError(f"Password reset requires an offline MUCK; found server process {proc.name}")
+        except FileNotFoundError:
+            continue
+    for path in (settings.root / "data/deltas-file", settings.db_out, Path(str(settings.db_out) + ".PANIC")):
+        if path.exists():
+            raise ControlError(f"Password reset refuses pending dumps/deltas, even empty files: {path}")
+
+
+def password_reset(settings: Settings, username: str, dry_run: bool = False) -> None:
+    if not username or any(ord(char) < 32 or ord(char) == 127 for char in username):
+        raise ControlError("Supply a nonempty player name without control characters")
+    reset_safe(settings)
+    with settings.db_in.open("rb") as original:
+        before = os.fstat(original.fileno())
+        if os.geteuid() != 0 and before.st_uid != os.geteuid():
+            raise ControlError("Run password reset as the database owner or root")
+        begin, end, newline = password_field(original, username)
+        if dry_run:
+            print(f"Password reset preflight passed: {username}, database {settings.db_in}")
+            return
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                password = getpass.getpass("New password: ")
+                confirmation = getpass.getpass("Confirm password: ")
+        except (getpass.GetPassWarning, EOFError, KeyboardInterrupt) as error:
+            raise ControlError("Password entry canceled or a hidden-input terminal is unavailable") from error
+        if password != confirmation:
+            raise ControlError("Passwords do not match; database unchanged")
+        if not re.fullmatch(r"[!-~]{1,72}", password):
+            raise ControlError("Password must be 1-72 printable ASCII characters without spaces")
+        hashed = hash_password(password)
+        del password, confirmation
+        reset_safe(settings)
+
+        def unchanged() -> None:
+            def identity(stat: os.stat_result) -> tuple[int, int, int, int, int]:
+                return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+            if identity(os.fstat(original.fileno())) != identity(before) or identity(settings.db_in.stat()) != identity(before):
+                raise ControlError("Database changed during password reset; refusing replacement")
+
+        unchanged()
+        with tempfile.NamedTemporaryFile(dir=settings.db_in.parent, prefix=".muckctl-password-backup-", delete=False) as backup_stream:
+            backup_temporary = Path(backup_stream.name)
+            backup_path = settings.db_in.with_name(settings.db_in.name + ".password-reset-" + backup_temporary.name.removeprefix(".muckctl-password-backup-") + ".bak")
+            try:
+                if os.geteuid() == 0:
+                    os.fchown(backup_stream.fileno(), before.st_uid, before.st_gid)
+                original.seek(0)
+                shutil.copyfileobj(original, backup_stream)
+                backup_stream.flush()
+                os.fsync(backup_stream.fileno())
+                unchanged()
+                os.link(backup_temporary, backup_path)
+            finally:
+                backup_temporary.unlink(missing_ok=True)
+        with tempfile.NamedTemporaryFile(dir=settings.db_in.parent, prefix=".muckctl-password-", delete=False) as output:
+            temporary = Path(output.name)
+            try:
+                if os.geteuid() == 0:
+                    os.fchown(output.fileno(), before.st_uid, before.st_gid)
+                original.seek(0)
+                remaining = begin
+                while remaining:
+                    block = original.read(min(1024 * 1024, remaining))
+                    if not block:
+                        raise ControlError("Database changed during password reset")
+                    output.write(block)
+                    remaining -= len(block)
+                output.write(hashed + newline)
+                original.seek(end)
+                shutil.copyfileobj(original, output)
+                output.flush()
+                os.fsync(output.fileno())
+                unchanged()
+                reset_safe(settings)
+                os.replace(temporary, settings.db_in)
+            finally:
+                temporary.unlink(missing_ok=True)
+    print(f"Password reset for {username}; private backup: {backup_path}")
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
+        if (args.command == "password-reset") != (args.username is not None):
+            raise ControlError("Supply a player name only for password-reset")
         os.umask(0o077)
         live, test_root = settings(args)
         current = live
@@ -385,7 +589,7 @@ def main(argv: list[str] | None = None) -> int:
                 current = replace(current, ports=live.ports)
             if args.server_arg is not None:
                 current = replace(current, server_args=live.server_args)
-        if args.dry_run:
+        if args.dry_run and args.command != "password-reset":
             plan_root = test_root if args.test else current.root
             plan_input = plan_root / current.db_in.relative_to(current.root)
             plan_output = plan_root / "data/std-db.test" if args.test else current.db_out
@@ -397,6 +601,9 @@ def main(argv: list[str] | None = None) -> int:
             with locked(live.root):
                 current = snapshot(live, test_root)
         with locked(current.root):
+            if args.command == "password-reset":
+                password_reset(current, args.username, args.dry_run)
+                return 0
             if args.command == "status":
                 pid = running_pid(current)
                 print(f"MUCK running: PID {pid}" if pid else "MUCK is stopped")

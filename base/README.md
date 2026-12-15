@@ -23,6 +23,9 @@ Linux. Configure defaults in [muckctl.ini](muckctl.ini), put an executable
 `netmuck` and `resolver` in the game directory, and supply a complete
 `data/std-db.db`. TLS listeners also require the server's TLS certificate/key
 files. The seed layout is not yet a runnable database.
+Password reset additionally uses the system `libcrypt` bcrypt implementation,
+the same library used by the server; it does not depend on Python's removed
+`crypt` module.
 
 ```sh
 python3 base/muckctl.py start
@@ -30,6 +33,7 @@ python3 base/muckctl.py status
 python3 base/muckctl.py restart
 python3 base/muckctl.py stop
 python3 base/muckctl.py backup --label before-upgrade
+python3 base/muckctl.py password-reset SeedWizard
 ```
 
 Commands can be run from any directory. The default config is next to the
@@ -114,6 +118,55 @@ private player data and TLS keys: protect them and remove them when finished.
 The server's existing in-game `@restart` passes numeric ports to `restart` and
 does not preserve TLS port prefixes or command-line server options. Prefer the
 control command for restarts when those settings matter.
+
+### Offline password recovery
+
+```sh
+python3 base/muckctl.py password-reset SeedWizard --dry-run
+python3 base/muckctl.py password-reset SeedWizard
+```
+
+`password-reset` looks up a unique player name case-insensitively (ASCII case
+rules), including the player at `#1`. It requires an offline instance and a
+complete full Foxen5 input database. Both compressed and uncompressed dumps
+are supported without rewriting other records or decompressing property data.
+
+The command refuses any `data/deltas-file`, normal output dump, or PANIC output
+dump, **even an empty file**, and also rejects delta sections appended to the
+input. Recover or consolidate these deliberately before resetting; otherwise
+a later restart could overwrite the new password with an older dump. No
+recovery, server shutdown, or deletion of pending files is performed by reset.
+
+Two hidden prompts request and confirm the new password. There is no plaintext
+or hash argument, environment-variable input, or fallback to echoed input.
+Passwords must be 1-72 printable ASCII characters without whitespace, matching
+the server's login/password rules and avoiding bcrypt truncation.
+
+The replacement hash is bcrypt with fresh random salt and cost 12. The command
+holds the instance lock, checks for running server processes (including a
+missing PID file), and rechecks pending files and database identity before an
+atomic replacement. Do not launch the server manually during this operation.
+Run as the database owner or root; replacement and backup files are private,
+and root preserves the original ownership.
+
+A unique `std-db.db.password-reset-*.bak` beside the input preserves the entire
+original database, including its old credentials. Protect and retain it only as
+long as needed. The command never prints a password or hash. `--dry-run` performs
+the safety/record checks without prompting or creating a backup.
+
+Seed generation will support an explicit `--allow-missing-passwords` option
+that writes the nonempty `!` disabled-login marker for unspecified accounts.
+The server rejects all missing, empty, malformed, and noncanonical stored hashes
+before hashing, including for `#1`. Login also rejects an empty supplied
+password, even if its stored bcrypt hash is valid. Only canonical bcrypt
+`$2a$`/`$2b$`/`$2y$` hashes with cost 10-12 are accepted; legacy hashes require a
+reset. Wizards cannot set blank passwords. Reset replaces the disabled marker
+or other invalid hash with a usable hash.
+This seed-generator option remains a design requirement, not implemented code.
+
+Databases and private credential maps belong outside the source repository.
+Ignore rules cover conventional local runtime/map names as a secondary guard,
+not as permission to commit these files.
 
 Focused control tests run without starting a real MUCK:
 
