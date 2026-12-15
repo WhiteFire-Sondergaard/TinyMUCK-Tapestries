@@ -10,9 +10,6 @@ atodbref
 blank?
 "" strcmp not
 1333
-cmd-parse
-#606 call ( s = s1 s2 s3 ) ( parse command-line: #<s1> <s2>=<s3> )
-4
 compress
 #1207 call ( s -- s )
 4
@@ -40,20 +37,8 @@ envprop
 envsearch
 envpropstr pop
 11130
-eval
-( s -- s ) #948 call
-4
-eval-print
-( s -- ) .eval me @ swap .print
-4
 gen-eval-print
 (s -- ) #38 call
-4
-getproploc
-#545 call
-4
-in-realm
-( d -- s ) #593 call ( Returns the realm something is in )
 4
 initialize
 "me" match dup me ! location loc !
@@ -79,45 +64,24 @@ omsg-sub
 otell
 loc @ swap me @ swap notify_except
 307
-pad
-#672 call
-44
 pmatch
 ( s -- d ) #56 call ( Find a player )
 4
 popn
 ( x[1] x[2] ... x[n] n -- ) dup if 1 - popn then pop
 9219
-print
-( d s -- ) #949 call
-4
 proploc
 me @ "_proploc" getpropstr dup not if pop me @ else atoi dbref then dup ok? not if pop me @ then
 4
 puppet?
 dup thing? if dup "_listen" getpropstr over "_listen" propdir? or swap "Z" flag? or else pop 0 then
 9219
-realm
-( d -- s ) #438 call ( Returns somethings realm. )
-4
-rsplit
-#47 call
-4
 safecall
 call
 11130
-sedit_std
-1 #422 call
-4
-showstack
-#21512 "showstack" call
-9219
 sls
 ( s -- s' ) #48 call ( Strip leading spaces )
 4
-sort-list
-( L a -- L' ) #10358 call
-6233
 spc80
 ( -- s ) "                                                                                "
 6233
@@ -154,21 +118,12 @@ me @ swap notify
 tfuser?
 ( -- i ; is 'me' using TinyFugue? ) me @ "_prefs/tfuser?" getpropstr "yes" stringcmp 0 = if 1 else 0 then
 9219
-tolower
-( s -- s' ) #1029 call (This is the one that converts string to lowercase)
-1088
-toupper
-( s -- s' ) #1028 call (Converts string to lowercase)
-1088
 troff
 prog "!d" set
 4
 tron
 prog "d" set ( a bit basic ain't it? :)
 4
-unparse
-( dbref -- str ) #3519 call
-1088
 unparseobj
 ( d -- s ) #53 call ( Return an name with # and flags if accessable to the player )
 4

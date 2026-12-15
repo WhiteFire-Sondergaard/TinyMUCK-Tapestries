@@ -4,7 +4,7 @@
 
 V1 describes input to a future builder of **fresh databases for testing or new
 systems**. The generator does not exist yet.
-[seed.example.yaml](seed.example.yaml) is an illustrative fifteen-object seed,
+[seed.example.yaml](seed.example.yaml) is an illustrative seventeen-object seed,
 not a manifest of all the collected libraries or a ready-to-run database.
 
 An eventual export would help share an extended seed, not back up a live system
@@ -29,9 +29,11 @@ tests, and must never modify or launch an existing instance.
 
 The initial layout reserves the global environment at `#0`, the administrator
 at `#1`, and Start at `#2`. Players arrive in Start and take `out` to the main
-gathering area. A candidate `lsedit` command exercises several core libraries;
-authoritative definition properties and compilation are separate follow-up
-work, not prerequisites for the YAML to describe those objects.
+gathering area. A global `@register` command manages registrations, and a
+candidate `lsedit` command exercises several core libraries. Library definitions
+and flags are preserved in the [curated metadata catalog](muf_library/library-metadata.yaml);
+incorporating them and testing compilation
+are separate follow-up work, not prerequisites for YAML to describe the objects.
 
 ## YAML rules
 
@@ -98,10 +100,11 @@ dbrefs. Use contiguous pins for normal seeds. Unoccupied slots below the highest
 pin become garbage records, never references to absent live objects.
 
 The example pins `global`, `admin`, `start_room`, and `gathering_area` to
-`0`, `1`, `2`, and `3`. Its unpinned `cmd_lsedit`, `exit_lsedit`, and `exit_out`
-become `4`, `5`, and `6`; `lib_cases` becomes `7`, and `macro_compress` becomes
-`13`, and `macro_split` becomes `14`. The legacy `#1207 call` and `#1353 call`
-macros therefore become `#13 call` and `#14 call`.
+`0`, `1`, `2`, and `3`. Its unpinned `cmd_lsedit` and `cmd_register` become
+`4` and `5`; `exit_lsedit`, `exit_out`, and `exit_register` become `6`, `7`,
+and `8`. `lib_cases` becomes `9`, `macro_compress` becomes `15`, and
+`macro_split` becomes `16`. The legacy `#1207 call` and `#1353 call` macros
+therefore become `#15 call` and `#16 call`.
 
 Emit a dbref assignment/remapping report as a build result. The YAML generator
 must not infer object identity from a name or mutate the source files.
@@ -218,14 +221,19 @@ Each `(scope, name)` must be unique across all declarations. A declaration that
 collides with an explicit property is an error, even if both appear equivalent;
 use one representation, never implicit precedence. Explicit typed `/_reg/`
 properties remain valid for seeds that prefer them. A registration does not
-create a command exit: the example separately links a global `lsedit` exit to
-the command program.
+create a command exit: the example separately links global `lsedit` and
+`@register` exits to their command programs. The `@register` action retains its
+production abbreviations and negated `@guest?:yes` property lock.
 
 **MUF text alone is not a complete library description.** The example supplies
 the case definitions described in the comments of
 [lib-cases.muf](muf_library/lib-cases.muf). Other collected libraries may require
 properties, flags, registrations, and dependencies not present in their source
 files. Do not assume that copying or compiling the text recreates those.
+The [metadata catalog](muf_library/library-metadata.yaml) preserves this
+configuration for all collected programs, plus the captured global and inherited
+owner definitions, without depending on the original production transcript.
+It is a curation aid, not an extension of the seed schema or an automatic include.
 
 The Foxen5 writer omits empty strings, zero integer properties, `nothing`
 reference properties, and unlocked lock properties. Treat them as absent in
@@ -249,7 +257,7 @@ Global macros have a required `owner` player reference and single-line
 `definition`. They are emitted in macro-name order to the server's three-line
 name/definition/implementor format. The example deliberately selects `compress`
 and the `split`/`tell` macros needed by `lsedit`, instead of importing the whole
-legacy macro file with unresolved owners/calls.
+legacy macro file with owners outside the example seed.
 
 ### Legacy reference remapping
 
@@ -272,9 +280,8 @@ regex replacement across arbitrary text:
 
 Some dependencies are dynamic and cannot be proven by token inspection.
 Report that limit; successful generation is not a claim that every MUF program
-compiles or works. The missing targets in the
-[library inventory](muf_library/README.md) must be resolved or explicitly
-removed before using the full legacy macro collection.
+compiles or works. The retained [macro collection](muf_library/macros) still
+requires owner and program reference remapping before use in a fresh seed.
 
 ## Tuning and credentials
 
@@ -377,7 +384,8 @@ A successful v1 build must:
 
 An isolated integration test must exercise the actual server loader; sanity
 checking is useful additional coverage for object chains and references.
-Command/library compilation and functional tests, including `lsedit`, are
+Command/library compilation and functional tests, including `lsedit` and
+`@register`, are
 separate from the generator's loadability guarantee. The example's library
 definition metadata is not yet a claim that the command works.
 
@@ -393,7 +401,7 @@ definition metadata is not yet a claim that the command works.
   topology and reference fixtures.
 - [ ] Reproducibility tests that mask only player credential records and do not
   commit passwords or hashes.
-- [ ] Supply authoritative library definition properties and separately test
-  compilation/behavior of the starter `lsedit` command.
+- [ ] Incorporate the curated library definition properties and flags and
+  separately test compilation/behavior of `lsedit` and `@register`.
 - [ ] Consider later selected-object export only if extended-seed sharing needs
   more than diagnostic reports; full backup/import fidelity is not a v1 task.

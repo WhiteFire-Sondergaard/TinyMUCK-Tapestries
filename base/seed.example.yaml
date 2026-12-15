@@ -18,7 +18,7 @@ objects:
     owner: {ref: admin}
     location: {special: nothing}
     contents: [{ref: start_room}, {ref: gathering_area}]
-    exits: [{ref: exit_lsedit}]
+    exits: [{ref: exit_lsedit}, {ref: exit_register}]
 
   admin:
     dbref: 1
@@ -33,6 +33,7 @@ objects:
     pennies: 0
     contents:
       - {ref: cmd_lsedit}
+      - {ref: cmd_register}
       - {ref: lib_cases}
       - {ref: lib_edit}
       - {ref: lib_editor}
@@ -90,6 +91,40 @@ objects:
     owner: {ref: admin}
     location: {ref: global}
     destinations: [{ref: cmd_lsedit}]
+
+  exit_register:
+    source_dbref: 962
+    type: exit
+    name: "@register;@registe;@regist;@regis;@regi;@reg"
+    owner: {ref: admin}
+    location: {ref: global}
+    destinations: [{ref: cmd_register}]
+    properties:
+      /_/lok:
+        type: lock
+        value:
+          not:
+            property:
+              path: /@guest?
+              value: "yes"
+      /_/fl:
+        type: string
+        value: "I'm sorry, the guest characters can not use this command."
+
+  cmd_register:
+    source_dbref: 963
+    type: program
+    name: cmd-@register
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [wizard]
+    mucker_level: 2
+    source:
+      file: muf_library/cmd-@register.muf
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called cmd-@register
 
   cmd_lsedit:
     source_dbref: 943

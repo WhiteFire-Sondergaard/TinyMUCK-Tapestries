@@ -16,5 +16,8 @@ mssp.txt
 /base.test/
 /backups/
 password-map*.yaml
+
+# Temporary production examine output; curated seed metadata is kept separately.
+/base/muf_library/production_library_properties.txt
 base/restart.orig
 base/backup.orig

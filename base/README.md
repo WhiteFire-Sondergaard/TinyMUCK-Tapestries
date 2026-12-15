@@ -16,8 +16,10 @@ fresh testing/new-system seeds; any later export is for sharing an extended
 seed, not backing up or faithfully importing an existing system.
 
 The example starts in Start, provides `out` to a main gathering area, and
-includes a candidate `lsedit` command with its library sources. Library
-definition metadata is still needed before claiming the command compiles.
+includes a candidate `lsedit` command with its library sources and a global
+`@register` command for managing registrations. Production library definition
+metadata has been [curated](muf_library/library-metadata.yaml);
+it still needs incorporating into the example before testing compilation.
 
 This is a format/design starting point, **not a complete or generated seed**.
 The YAML generator is not implemented yet. Its required guarantees are valid

@@ -69,31 +69,52 @@ the seed's candidate list-editing command. Its direct includes are `lib/lmgr`,
 transitive `lib/edit` and `lib/stackrng` dependencies. This is an additional
 command, not another entry in the original registered-library list.
 
+[cmd-@register.muf](cmd-@register.muf) was copied unchanged from `963.m`
+(`#963`). It defines its own helpers and has no `$include` dependencies. The
+seed includes the global command exit from `#962`, including its abbreviated
+names and guest-exclusion lock, and the program's WIZARD/MUCKER2 flags.
+
 The [seed example](../seed.example.yaml) supplies registration declarations
-and a command exit. Library `/_defs/` properties still need authoritative
-metadata before claiming the command compiles and works.
+and command exits. The curated [metadata catalog](library-metadata.yaml)
+preserves the definitions and configuration needed to extend that example.
+Those library definitions still need to be incorporated into the example and
+compilation tested.
 
-### Missing macro programs
+### Curated metadata
 
-These 14 macro targets have no corresponding `<dbref>.m` source file in the
-source directory and have not been copied or replaced with stubs:
+[library-metadata.yaml](library-metadata.yaml) covers all 33 collected programs:
+21 registered libraries, 10 macro helpers, and the two starter commands. It
+retains:
 
-| Missing file | Original dbref |
-| --- | --- |
-| `macro-cmd-parse.muf` | `#606` |
-| `macro-eval.muf` | `#948` |
-| `macro-getproploc.muf` | `#545` |
-| `macro-in-realm.muf` | `#593` |
-| `macro-pad.muf` | `#672` |
-| `macro-print.muf` | `#949` |
-| `macro-realm.muf` | `#438` |
-| `macro-rsplit.muf` | `#47` |
-| `macro-sedit_std.muf` | `#422` |
-| `macro-showstack.muf` | `#21512` |
-| `macro-sort-list.muf` | `#10358` |
-| `macro-tolower.muf` | `#1029` |
-| `macro-toupper.muf` | `#1028` |
-| `macro-unparse.muf` | `#3519` |
+- Original program names and dbrefs for identification and remapping.
+- Program-context flags (`setuid`, `harduid`, and `bound` where applicable)
+  and mucker levels, including programs with level 0 or no LINK_OK flag.
+- Global registration names from the inventory above.
+- All non-debug valued program properties, including `/_defs/`, descriptions,
+  help text, documentation pointers, and version/configuration properties.
+- The two global definitions and the inherited `/_defs/.tellme` definition
+  associated with each affected program, without retaining owner identities.
+
+The catalog is reference material, **not** a standalone seed or an automatic
+YAML include. `programs` is keyed by local source filename; `properties` uses
+the seed format's typed records. `global_registrations` lists names to register
+on the seed's global environment. `owner_definitions` records definitions that
+were implicitly available through that program's owner; move them deliberately
+to the seed owner or appropriate scope when curating the seed. Empty directory
+nodes are implicit. All captured program locks were unlocked.
+
+The original examine transcript is not needed and is excluded from Git. Player
+examine details, owner identities, production locations, timestamps, usage and
+compilation statistics, and `/.debug/` history are intentionally not retained.
+The registration exit's aliases, guest lock, failure message, and program link
+are already preserved in the [seed example](../seed.example.yaml).
+
+String values are retained as displayed, including significant whitespace,
+the `/_nl` value displayed as `\r`, and the unusual `/str /_global_*` paths.
+Do not silently decode escapes or "correct" paths during generation. The global
+`__muck` definition contains the original system name; adapt it explicitly for
+a differently named seed. Production metadata is a reference, not a requirement
+to reproduce production identities or grant every program the same privileges.
 
 ### Installation caveats
 
