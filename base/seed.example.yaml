@@ -17,11 +17,8 @@ objects:
     name: Global Environment
     owner: {ref: admin}
     location: {special: nothing}
-    contents: [{ref: start_room}]
-    properties:
-      /_reg/lib/case:
-        type: ref
-        value: {ref: lib_cases}
+    contents: [{ref: start_room}, {ref: gathering_area}]
+    exits: [{ref: exit_lsedit}]
 
   admin:
     dbref: 1
@@ -34,23 +31,79 @@ objects:
     flags: [wizard]
     mucker_level: 3
     pennies: 0
-    contents: [{ref: lib_cases}, {ref: macro_compress}]
+    contents:
+      - {ref: cmd_lsedit}
+      - {ref: lib_cases}
+      - {ref: lib_edit}
+      - {ref: lib_editor}
+      - {ref: lib_lmgr}
+      - {ref: lib_stackrng}
+      - {ref: lib_strings}
+      - {ref: macro_compress}
+      - {ref: macro_split}
 
   start_room:
     dbref: 2
     type: room
-    name: Seed Start Room
+    name: Start
     owner: {ref: admin}
     location: {ref: global}
     flags: [abode, link_ok]
     contents: [{ref: admin}]
+    exits: [{ref: exit_out}]
+    registrations:
+      - name: start
+        scope: {ref: global}
     properties:
       /_/de:
         type: string
-        value: A minimal starting room for the seed example.
+        value: Welcome to Start. Step out to reach the main gathering area.
       /seed/version:
         type: integer
         value: 1
+
+  gathering_area:
+    dbref: 3
+    type: room
+    name: Main Gathering Area
+    owner: {ref: admin}
+    location: {ref: global}
+    flags: [abode, link_ok]
+    registrations:
+      - name: main
+        scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: The main gathering area of the new system.
+
+  exit_out:
+    type: exit
+    name: out
+    owner: {ref: admin}
+    location: {ref: start_room}
+    destinations: [{ref: gathering_area}]
+
+  exit_lsedit:
+    type: exit
+    name: lsedit
+    owner: {ref: admin}
+    location: {ref: global}
+    destinations: [{ref: cmd_lsedit}]
+
+  cmd_lsedit:
+    source_dbref: 943
+    type: program
+    name: cmd-lsedit
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/cmd-lsedit.muf
+    registrations:
+      - name: cmd/lsedit
+        scope: {ref: global}
 
   lib_cases:
     source_dbref: 15157
@@ -62,6 +115,9 @@ objects:
     mucker_level: 3
     source:
       file: muf_library/lib-cases.muf
+    registrations:
+      - name: lib/case
+        scope: {ref: global}
     properties:
       /_defs/case:
         type: string
@@ -79,6 +135,78 @@ objects:
         type: string
         value: pop pop 1 until
 
+  # These sources cover lsedit's direct and transitive includes. Authoritative
+  # /_defs/ properties still need to be supplied before claiming it compiles.
+  lib_edit:
+    source_dbref: 15158
+    type: program
+    name: lib-edit
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-edit.muf
+    registrations:
+      - name: lib/edit
+        scope: {ref: global}
+
+  lib_editor:
+    source_dbref: 15159
+    type: program
+    name: lib-editor
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-editor.muf
+    registrations:
+      - name: lib/editor
+        scope: {ref: global}
+
+  lib_lmgr:
+    source_dbref: 15161
+    type: program
+    name: lib-lmgr
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-lmgr.muf
+    registrations:
+      - name: lib/lmgr
+        scope: {ref: global}
+
+  lib_stackrng:
+    source_dbref: 15169
+    type: program
+    name: lib-stackrng
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-stackrng.muf
+    registrations:
+      - name: lib/stackrng
+        scope: {ref: global}
+
+  lib_strings:
+    source_dbref: 15172
+    type: program
+    name: lib-strings
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-strings.muf
+    registrations:
+      - name: lib/strings
+        scope: {ref: global}
+
   macro_compress:
     source_dbref: 1207
     type: program
@@ -90,7 +218,24 @@ objects:
     source:
       file: muf_library/macro-compress.muf
 
+  macro_split:
+    source_dbref: 1353
+    type: program
+    name: macro-split
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/macro-split.muf
+
 macros:
   compress:
     owner: {ref: admin}
     definition: '#1207 call ( s -- s )'
+  split:
+    owner: {ref: admin}
+    definition: '#1353 call ( str substr -- prestr postr )'
+  tell:
+    owner: {ref: admin}
+    definition: me @ swap notify

@@ -11,10 +11,19 @@ This directory is the starting layout for a MUCK instance:
 
 [seed.example.yaml](seed.example.yaml) illustrates the proposed v1 seed format.
 [SEED_FORMAT.md](SEED_FORMAT.md) documents object identities, typed properties,
-MUF sources, macros, dbref remapping, and future database export.
+MUF sources, macros, scoped registration names, and dbref remapping. V1 creates
+fresh testing/new-system seeds; any later export is for sharing an extended
+seed, not backing up or faithfully importing an existing system.
+
+The example starts in Start, provides `out` to a main gathering area, and
+includes a candidate `lsedit` command with its library sources. Library
+definition metadata is still needed before claiming the command compiles.
 
 This is a format/design starting point, **not a complete or generated seed**.
-The YAML build/export command is not implemented yet.
+The YAML generator is not implemented yet. Its required guarantees are valid
+YAML/references and a loadable database; loader/sanity integration tests should
+verify these. Library compilation is a separate test. Reproducibility excludes
+only player password-field contents, never the rest of the seed.
 
 ## Control command
 
@@ -182,5 +191,7 @@ python3 -m unittest discover -s tests -p 'test_muckctl.py'
   coordination with the server's existing in-game restart behavior.
 - [ ] Log file rotation: rotation/retention for server logs, accounting for
   open file descriptors so the server continues logging correctly.
-- [ ] Implement seed YAML validation, database generation, and reverse export
-  using the [proposed format](SEED_FORMAT.md).
+- [ ] Implement seed YAML validation and generation of a loadable fresh database
+  using the [proposed format](SEED_FORMAT.md), with isolated loader/sanity tests.
+- [ ] Consider later export of selected objects/dependencies as a shareable
+  extended seed; full-system backup/import is outside v1.

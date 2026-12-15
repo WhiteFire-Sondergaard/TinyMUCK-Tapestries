@@ -61,6 +61,18 @@ The following additional programs called by macros are included:
 The `sqfuncs` macro supplies `#22022` to the named call in `omsg-sub`, so that
 program is included even though `sqfuncs` does not itself contain a call.
 
+### Starter commands
+
+[cmd-lsedit.muf](cmd-lsedit.muf) was copied unchanged from `943.m` (`#943`) for
+the seed's candidate list-editing command. Its direct includes are `lib/lmgr`,
+`lib/editor`, and `lib/strings`; the example also includes the editor's
+transitive `lib/edit` and `lib/stackrng` dependencies. This is an additional
+command, not another entry in the original registered-library list.
+
+The [seed example](../seed.example.yaml) supplies registration declarations
+and a command exit. Library `/_defs/` properties still need authoritative
+metadata before claiming the command compiles and works.
+
 ### Missing macro programs
 
 These 14 macro targets have no corresponding `<dbref>.m` source file in the

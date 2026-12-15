@@ -2,10 +2,14 @@
 
 ## Scope and status
 
-This describes the proposed input to a future seed builder and output from a
-future database exporter. Neither command exists yet.
-[seed.example.yaml](seed.example.yaml) is an illustrative five-object seed,
+V1 describes input to a future builder of **fresh databases for testing or new
+systems**. The generator does not exist yet.
+[seed.example.yaml](seed.example.yaml) is an illustrative fifteen-object seed,
 not a manifest of all the collected libraries or a ready-to-run database.
+
+An eventual export would help share an extended seed, not back up a live system
+or promise full export/import fidelity. That functionality is not required in
+v1; dependency/remapping diagnostic reports may be sufficient indefinitely.
 
 The format separates **object identity** from **database numbering**. References
 use stable symbolic IDs; the builder allocates compact dbrefs. Old dbrefs are
@@ -17,7 +21,17 @@ directory is a command option, not part of the seed's logical model. Existing
 output files must not be overwritten without an explicit option.
 
 Player-facing data files, logs, binaries, and controller configuration remain
-outside this schema. A seed builder does not launch or compile a running MUCK.
+outside this schema. Generation must validate the YAML/references and produce
+a database loadable by the target server. Test loadability with the actual
+server in an isolated directory; sanity checking is a useful integration test.
+Successful generation does not promise MUF compilation or functional command
+tests, and must never modify or launch an existing instance.
+
+The initial layout reserves the global environment at `#0`, the administrator
+at `#1`, and Start at `#2`. Players arrive in Start and take `out` to the main
+gathering area. A candidate `lsedit` command exercises several core libraries;
+authoritative definition properties and compilation are separate follow-up
+work, not prerequisites for the YAML to describe those objects.
 
 ## YAML rules
 
@@ -46,8 +60,15 @@ outside this schema. A seed builder does not launch or compile a running MUCK.
 | `macros` | Optional mapping of global macro names to owner/definition records. |
 
 `epoch` supplies deterministic default object timestamps. No current-time
-defaults are used. Repeated builds with identical YAML, source files, backend
-version, and credential inputs must produce identical output.
+defaults are used. Repeated builds with identical YAML, source files, and backend
+version must produce identical **non-credential contents**. Player password-field
+contents are excluded, whether they contain a supplied hash, a freshly salted
+interactive hash, or a disabled marker. All other fields and companion files
+remain part of the reproducibility standard.
+
+Tests can compare canonical dumps with only structurally identified player
+password records masked, plus exact MUF/macro files. They must not record hashes
+in repository fixtures or mask arbitrary matching text elsewhere in the dump.
 
 ## References and numbering
 
@@ -73,13 +94,14 @@ Every object may have:
 
 Both kinds of numbers must be unique in their respective namespaces. Allocate
 unpinned objects in ASCII object-ID order to the lowest free nonnegative
-dbrefs. Use contiguous pins for normal seeds; export may pin every object to
-preserve an existing database's numbering. Unoccupied slots below the highest
+dbrefs. Use contiguous pins for normal seeds. Unoccupied slots below the highest
 pin become garbage records, never references to absent live objects.
 
-The example pins `global`, `admin`, and `start_room` to `0`, `1`, and `2`;
-`lib_cases` becomes `3`, and `macro_compress` becomes `4`. Its legacy
-`#1207 call` macro therefore becomes `#4 call`.
+The example pins `global`, `admin`, `start_room`, and `gathering_area` to
+`0`, `1`, `2`, and `3`. Its unpinned `cmd_lsedit`, `exit_lsedit`, and `exit_out`
+become `4`, `5`, and `6`; `lib_cases` becomes `7`, and `macro_compress` becomes
+`13`, and `macro_split` becomes `14`. The legacy `#1207 call` and `#1353 call`
+macros therefore become `#13 call` and `#14 call`.
 
 Emit a dbref assignment/remapping report as a build result. The YAML generator
 must not infer object identity from a name or mutate the source files.
@@ -95,10 +117,11 @@ to players. A player owns itself.
 | --- | --- |
 | `location` | Containing object; defaults to `{special: nothing}`. |
 | `flags` | List of persistent symbolic flags, default `[]`. |
-| `flags_extra` | Additional persistent numeric flag bits, default `0`; see export rules. |
+| `flags_extra` | Additional persistent numeric flag bits, default `0`. |
 | `mucker_level` | Integer `0` through `3`, default `0`, encoded separately from flag names. |
 | `timestamps` | Mapping of integer `created`, `modified`, `lastused`, and `usecount`; times default to `epoch`, use count to `0`. |
 | `properties` | Mapping of full property paths to typed records, default `{}`. |
+| `registrations` | Scoped registration declarations for this object, default `[]`. |
 | `contents` | Optional ordered list of contained non-exit object references. |
 | `exits` | Optional ordered list of attached exit references. |
 
@@ -127,9 +150,9 @@ sanity rules, including permitted sentinel values.
 The builder derives `contents`, `exits`, and linked-list `next` pointers from
 locations. If a list is omitted, use ascending assigned dbref order. If supplied,
 it must list exactly the appropriate children, without duplicates, and agree
-with every child's `location`. Reject containment cycles. The exporter writes
-these lists explicitly to preserve traversal order; raw `next` pointers are not
-part of the YAML interface.
+with every child's `location`. Reject containment cycles. YAML can specify these
+lists to control fresh-seed traversal order; preserving every original list is
+not a v1 requirement. Raw `next` pointers are not part of the YAML interface.
 
 ## Properties, registrations, and locks
 
@@ -168,6 +191,36 @@ Registrations are ordinary reference properties under `/_reg/`, usually on
 `global`. Multiple registrations may refer to one program. Library definitions
 under `/_defs/` are ordinary string properties.
 
+Every non-garbage object can declare its own registration names and properties.
+`properties` are stored on the declaring object. `registrations` is a convenience
+for reference properties that must be stored on another object:
+
+```yaml
+lib_cases:
+  # Other required object fields omitted here.
+  registrations:
+    - name: lib/case
+      scope: {ref: global}
+  properties:
+    /_defs/case:
+      type: string
+      value: begin dup
+```
+
+Each registration requires `name` and `scope`. `name` is a relative property path,
+without a leading/trailing `/`, empty components, or `:`; `scope` is a reference to
+the non-garbage object holding that registration. The builder creates
+`/_reg/<name>` on `scope`, with a typed reference to the declaring object.
+Registrations are not restricted to programs: a room can register as `start`
+or `main`, and any object may have multiple names/scopes.
+
+Each `(scope, name)` must be unique across all declarations. A declaration that
+collides with an explicit property is an error, even if both appear equivalent;
+use one representation, never implicit precedence. Explicit typed `/_reg/`
+properties remain valid for seeds that prefer them. A registration does not
+create a command exit: the example separately links a global `lsedit` exit to
+the command program.
+
 **MUF text alone is not a complete library description.** The example supplies
 the case definitions described in the comments of
 [lib-cases.muf](muf_library/lib-cases.muf). Other collected libraries may require
@@ -176,8 +229,8 @@ files. Do not assume that copying or compiling the text recreates those.
 
 The Foxen5 writer omits empty strings, zero integer properties, `nothing`
 reference properties, and unlocked lock properties. Treat them as absent in
-the canonical model; they cannot be promised an exact presence-preserving
-round trip through this backend.
+the canonical model and report that normalization; full-system round-trip
+preservation is not a v1 goal.
 
 ## Program sources and macros
 
@@ -194,8 +247,9 @@ MUF bytecode is runtime state, not stored in this description.
 
 Global macros have a required `owner` player reference and single-line
 `definition`. They are emitted in macro-name order to the server's three-line
-name/definition/implementor format. The example deliberately selects one macro
-instead of importing the whole legacy macro file with unresolved owners/calls.
+name/definition/implementor format. The example deliberately selects `compress`
+and the `split`/`tell` macros needed by `lsedit`, instead of importing the whole
+legacy macro file with unresolved owners/calls.
 
 ### Legacy reference remapping
 
@@ -210,7 +264,8 @@ regex replacement across arbitrary text:
 - Resolve `$include` through registrations and inspect global macros and
   `/_defs/` strings when determining dependencies. Strings that intentionally
   carry dbrefs, such as a reflist or an MPI program call, are **not**
-  automatically rewritten; migrate them explicitly before a compact build.
+  automatically rewritten. Report potential embedded references for review;
+  curated seeds must migrate them explicitly when necessary.
 - Fail on unresolved object literals or registrations with the source path,
   line, and dbref/registration in the diagnostic. Do not create placeholder
   programs or use `#0` as a fallback.
@@ -226,8 +281,10 @@ removed before using the full legacy macro collection.
 Tuning values use `{type, value}` records with `string`, `integer`, `boolean`,
 `duration` (integer seconds), or `ref`. Validate names, types, reference target
 types, and ranges against the target server's parameter table. Omitted values
-use that backend version's defaults. Export records every stored parameter;
-unknown parameters must produce an explicit unsupported-input error.
+use that backend version's defaults. The builder materializes the complete
+effective tuning table in the dump, not just supplied overrides, so omitted
+values cannot accidentally inherit a pre-existing parameter file's settings.
+Unknown parameters must produce an explicit unsupported-input error.
 
 Seed YAML contains **no passwords, hashes, environment-variable names, or
 credential-file paths**. Credentials are optional external inputs to the future
@@ -262,16 +319,16 @@ stored bcrypt hash with a supported prefix and cost. Missing, empty, malformed,
 legacy non-bcrypt hashes, and the disabled marker all refuse login, including
 for `#1`. A valid bcrypt hash of an empty password cannot enable blank login.
 
-Normal export produces credential-free seed YAML. An explicit private-map
-export option may write hashes and disabled entries to a separate owner-only
-file, without overwriting an existing map by default. Export uses the same
-generated player IDs for the seed and map; do not match credentials by display
-name or dbref. Never convert an unsupported existing password format into a
-different credential silently.
+Any later export of an extended seed must produce credential-free seed YAML.
+An explicit private-map export option could write hashes and disabled entries
+to a separate owner-only file, without overwriting an existing map by default.
+Such an export must use the same generated player IDs for the seed and map;
+do not match credentials by display name or dbref. Never convert an unsupported
+existing password format into a different credential silently.
 
 Rebuilding an export requires a map, interactive entry, or an explicit choice
 to disable missing accounts. Credential equivalence is guaranteed only when
-the corresponding map is supplied. The default export is intentionally
+the corresponding map is supplied. The default export would be intentionally
 decoupled from existing login credentials, not a complete credential backup.
 
 ### Offline account recovery
@@ -287,34 +344,42 @@ and publishes the updated database atomically under the controller's lock.
 It never accepts passwords through command arguments or environment variables.
 See [operational safeguards](README.md#offline-password-recovery).
 
-## Reverse export and round-trip contract
+## Sharing an extended seed (later scope)
 
-A future export command needs **both the database and its MUF directory**:
-the dump does not contain program source texts or the global macro table.
-Start with complete Foxen5 dumps, including complete appended delta sections;
-apply deltas before constructing the object model. Reject incomplete dumps,
-unsupported older formats, and undecodable text explicitly. Compressed Foxen5
-input must be decoded before semantic export; uncompressed output is canonical.
+V1 does not require an exporter, a general database importer, or a backup
+round-trip contract. Its purpose is to describe a deliberately selected fresh
+system. Reports about references, missing metadata, and potentially embedded
+dbrefs may be all that is needed to prepare and share larger seeds.
 
-The exporter should:
+If export is added later, it should select objects and their necessary
+dependencies for an extended seed, not reproduce all players, garbage slots,
+runtime history, or original dbrefs of a production system. It would need the
+database **and its MUF directory**, since source texts and global macros are
+not stored in the dump. Missing dependencies and unsupported values must be
+reported explicitly rather than replaced with empty programs or `#0`.
 
-1. Generate deterministic IDs, using `global` and `admin` for the reserved
-   objects and `obj_<dbref>` for other objects. Do not guess identity from names.
-2. Pin every exported `dbref` and set `source_dbref` to that same number.
-   This retains numbering by default; a later compact rebuild is an explicit
-   migration requiring reference review.
-3. Preserve persistent object flags, unknown persistent bits in `flags_extra`,
-   timestamps, property types/permissions, lock trees, ordered contents/exits,
-   exit destinations, ownership, tuning, and garbage slots.
-4. Export program text to relative `.muf` files and macros to the YAML mapping,
-   preserving source/definition text and implementors. Missing source or macro
-   files are errors, not empty replacements.
-5. Require credentials separately as described above.
+An extended seed should use symbolic identities, reviewed properties and
+registrations, and credential-free YAML. Automatic rewriting of arbitrary
+string-encoded references and preservation of every original field remain
+outside scope unless a later requirement justifies them.
 
-The contract is **semantic equivalence**, not byte-identical dump formatting,
-compression, YAML comments, or original hand-chosen IDs. Runtime-only state and
-properties omitted by the server's writer are outside that contract. Any
-unsupported persistent value must cause an error rather than silently vanish.
+## Generation acceptance criteria
+
+A successful v1 build must:
+
+1. Validate the schema, object references, registration uniqueness, source
+   paths, object topology, and typed values with useful field-path diagnostics.
+2. Emit a complete Foxen5 database loadable by the target server, accompanied
+   by its MUF sources and macros, without touching an existing instance.
+3. Emit assignment/remapping and dependency diagnostics, distinguishing hard
+   unresolved references from limits of static analysis.
+4. Be reproducible in all non-credential contents as defined above.
+
+An isolated integration test must exercise the actual server loader; sanity
+checking is useful additional coverage for object chains and references.
+Command/library compilation and functional tests, including `lsedit`, are
+separate from the generator's loadability guarantee. The example's library
+definition metadata is not yet a claim that the command works.
 
 ## Implementation milestones
 
@@ -324,9 +389,11 @@ unsupported persistent value must cause an error rather than silently vanish.
   analysis.
 - [ ] Foxen5 writer and staged output publication, including MUF/macros and a
   remapping report, without touching an existing instance.
-- [ ] Verify generated dumps using the actual server's loader/sanity checks in
-  an isolated directory; verify required library definitions and compilation.
-- [ ] Foxen5 reader, delta application, compressed input handling, and companion
-  MUF/macro export.
-- [ ] Round-trip fixtures for every object/property type, unknown persistent
-  flags, locks, ordered lists, aliases, sources, macros, tuning, and credentials.
+- [ ] Isolated actual-server loader tests, with sanity checks for generated
+  topology and reference fixtures.
+- [ ] Reproducibility tests that mask only player credential records and do not
+  commit passwords or hashes.
+- [ ] Supply authoritative library definition properties and separately test
+  compilation/behavior of the starter `lsedit` command.
+- [ ] Consider later selected-object export only if extended-seed sharing needs
+  more than diagnostic reports; full backup/import fidelity is not a v1 task.
