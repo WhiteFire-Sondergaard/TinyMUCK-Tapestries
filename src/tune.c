@@ -24,8 +24,6 @@ const char* tp_cpenny = CPENNY;
 const char* tp_cpennies = CPENNIES;
 
 const char* tp_muckname = MUCKNAME;
-const char* tp_rwho_passwd = RWHO_PASSWD;
-const char* tp_rwho_server = RWHO_SERVER;
 
 const char* tp_huh_mesg = HUH_MESSAGE;
 const char* tp_leave_mesg = LEAVE_MESSAGE;
@@ -56,8 +54,6 @@ struct tune_str_entry tune_str_list[] = {
     { "cpenny", &tp_cpenny, 0, 1 },
     { "cpennies", &tp_cpennies, 0, 1 },
     { "muckname", &tp_muckname, 0, 1 },
-    { "rwho_passwd", &tp_rwho_passwd, 4, 1 },
-    { "rwho_server", &tp_rwho_server, 4, 1 },
     { "huh_mesg", &tp_huh_mesg, 0, 1 },
     { "leave_mesg", &tp_leave_mesg, 0, 1 },
     { "idle_boot_mesg", &tp_idle_mesg, 0, 1 },
@@ -68,7 +64,6 @@ struct tune_str_entry tune_str_list[] = {
 };
 
 /* times */
-int tp_rwho_interval = RWHO_INTERVAL;
 int tp_dump_interval = DUMP_INTERVAL;
 int tp_dump_warntime = DUMP_WARNTIME;
 int tp_monolithic_interval = MONOLITHIC_INTERVAL;
@@ -83,7 +78,6 @@ struct tune_time_entry {
 };
 
 struct tune_time_entry tune_time_list[] = {
-    { "rwho_interval", &tp_rwho_interval, 0 },
     { "dump_interval", &tp_dump_interval, 0 },
     { "dump_warntime", &tp_dump_warntime, 0 },
     { "monolithic_interval", &tp_monolithic_interval, 0 },
@@ -191,7 +185,6 @@ int tp_dbdump_warning = DBDUMP_WARNING;
 int tp_backup_warning = BACKUP_WARNING;
 int tp_deltadump_warning = DELTADUMP_WARNING;
 int tp_periodic_program_purge = PERIODIC_PROGRAM_PURGE;
-int tp_rwho = RWHO;
 int tp_secure_who = SECURE_WHO;
 int tp_who_doing = WHO_DOING;
 int tp_realms_control = REALMS_CONTROL;
@@ -234,7 +227,6 @@ struct tune_bool_entry tune_bool_list[] = {
     { "backup_warning", &tp_backup_warning, 0 },
     { "deltadump_warning", &tp_deltadump_warning, 0 },
     { "periodic_program_purge", &tp_periodic_program_purge, 0 },
-    { "support_rwho", &tp_rwho, 0 },
     { "secure_who", &tp_secure_who, 0 },
     { "who_doing", &tp_who_doing, 0 },
     { "realms_control", &tp_realms_control, 0 },
@@ -692,6 +684,11 @@ void tune_load_parms_from_file(FILE* f, dbref player, int cnt)
                 for (p = buf; isspace(*p); p++)
                     ;
                 if (*p) {
+                    if (!string_compare(p, "rwho_passwd") || !string_compare(p, "rwho_server")
+                        || !string_compare(p, "rwho_interval") || !string_compare(p, "support_rwho")) {
+                        stderr_log("Ignoring obsolete tuning parameter %s.\n", p);
+                        continue;
+                    }
                     result = tune_setparm(p, c);
 
                     switch (result) {

@@ -56,14 +56,6 @@
 #define MONOLITHIC_INTERVAL TIME_DAY(1) /* max time between full dumps */
 #define CLEAN_INTERVAL TIME_MINUTE(15) /* time between unused obj purges */
 
-/* Enables sending of updates to an RWHO server. */
-#define RWHO 0
-
-/* Information needed for RWHO. */
-#define RWHO_INTERVAL TIME_MINUTE(4)
-#define RWHO_PASSWD "potrzebie"
-#define RWHO_SERVER "riemann.math.okstate.edu"
-
 /* amount of object endowment, based on cost */
 #define MAX_OBJECT_ENDOWMENT 100
 

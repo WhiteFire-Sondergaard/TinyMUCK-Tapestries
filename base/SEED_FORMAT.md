@@ -337,8 +337,6 @@ values cannot accidentally inherit a pre-existing parameter file's settings.
 Unknown parameters must produce an explicit unsupported-input error.
 The checked-in [backend defaults](seed-tuning.yaml) are verified against the
 native parameter table by [a small test helper](../tests/dump_seed_tuning.c).
-RWHO is disabled by default, with its server and shared-password defaults
-deliberately empty rather than reproducing the historical shared credential.
 Integer settings use the target table's signed 32-bit domain; durations must
 also be nonnegative. `player_start` must refer to a room.
 

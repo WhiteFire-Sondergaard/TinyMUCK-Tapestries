@@ -1,4 +1,4 @@
-# Foxen5 backend defaults from src/tune.c; RWHO credentials/server intentionally empty.
+# Foxen5 backend defaults from src/tune.c.
 aging_time:
   type: duration
   value: 7776000
@@ -231,15 +231,6 @@ restrict_kill:
 room_cost:
   type: integer
   value: 10
-rwho_interval:
-  type: duration
-  value: 240
-rwho_passwd:
-  type: string
-  value: ''
-rwho_server:
-  type: string
-  value: ''
 secure_teleport:
   type: boolean
   value: false
@@ -249,9 +240,6 @@ secure_who:
 start_pennies:
   type: integer
   value: 50
-support_rwho:
-  type: boolean
-  value: false
 teleport_to_player:
   type: boolean
   value: true

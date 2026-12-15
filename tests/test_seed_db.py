@@ -209,12 +209,15 @@ class SeedTests(unittest.TestCase):
                                    "player_start": {"type": "ref", "value": {"ref": "global"}}}
         seed = self.seed()
         self.assertIn("muckname=- -Seed", seed.tuning)
-        self.assertIn("support_rwho=no", seed.tuning)
-        self.assertIn("rwho_passwd=-", seed.tuning)
+        for name in ("support_rwho", "rwho_passwd", "rwho_server", "rwho_interval"):
+            self.assertFalse(any(line.startswith(name + "=") for line in seed.tuning))
         self.assertGreater(len(seed.tuning), 80)
-        self.document["tuning"]["unknown"] = {"type": "integer", "value": 1}
-        with self.assertRaisesRegex(seed_db.SeedError, "unknown fields"):
-            self.seed()
+        for name in ("unknown", "support_rwho"):
+            with self.subTest(name=name):
+                self.document["tuning"][name] = {"type": "integer", "value": 1}
+                with self.assertRaisesRegex(seed_db.SeedError, "unknown fields"):
+                    self.seed()
+                del self.document["tuning"][name]
 
     def test_credentials_fail_closed_and_private_maps(self):
         seed = self.seed()
@@ -446,6 +449,49 @@ class SeedServerTests(unittest.TestCase):
     def test_extended_native_loader_sanity_compilation_and_commands(self):
         self.check_native_seed("seed.extended.yaml", 33)
 
+    def test_legacy_rwho_tuning_is_discarded_from_database_and_parameter_file(self):
+        names = ("rwho_passwd", "rwho_server", "rwho_interval", "support_rwho")
+        for compressed in (False, True):
+            with self.subTest(compressed=compressed):
+                seed = seed_db.Seed(ROOT / "base/seed.example.yaml")
+                instance = self.root / f"legacy-rwho-{compressed}"
+                seed_db.write_seed(seed, instance, {"admin": "!"})
+                server = str(self.source / "netmuck")
+                database = instance / "data/std-db.db"
+                if compressed:
+                    self.run_command([server, "-convert", "data/std-db.db", "data/compressed.db"], instance)
+                    database = instance / "data/compressed.db"
+
+                lines = database.read_bytes().splitlines(keepends=True)
+                self.assertEqual(lines[0], b"***Foxen5 TinyMUCK DUMP Format***\n")
+                self.assertTrue(int(lines[2]) & 1)
+                legacy = (b"RWHO_PASSWD=-DB_FAKE_SECRET\n", b"RWHO_SERVER=-old.example\n",
+                          b"RWHO_INTERVAL=4m\n", b"SUPPORT_RWHO=yes\n")
+                lines[3] = f"{int(lines[3]) + len(legacy)}\n".encode()
+                lines[4:4] = legacy
+                muckname = next(i for i, line in enumerate(lines) if line.startswith(b"muckname="))
+                lines[muckname] = b"muckname=-Database marker\n"
+                database.write_bytes(b"".join(lines))
+
+                parmfile = instance / "data/parmfile.cfg"
+                with parmfile.open("a") as stream:
+                    stream.write("rwho_passwd=-FILE_FAKE_SECRET\nrwho_server=-old.example\n"
+                                 "rwho_interval=4m\nsupport_rwho=yes\nmuckname=-File marker\n")
+
+                output = self.run_command([server, "-convert", "-decompress",
+                                           str(database), "data/converted.db"], instance)
+                for name in names:
+                    self.assertIn(f"Ignoring obsolete tuning parameter {name}.", output)
+                    self.assertIn(f"Ignoring obsolete tuning parameter {name.upper()}.", output)
+                self.assertNotIn("FAKE_SECRET", output)
+                for path in (instance / "data/converted.db", parmfile):
+                    saved = path.read_text()
+                    self.assertNotIn("FAKE_SECRET", saved)
+                    for name in names:
+                        self.assertNotIn(name + "=", saved.lower())
+                    self.assertIn("muckname=Database marker", saved)
+                self.assertTrue((instance / "data/converted.db").read_bytes().endswith(b"***END OF DUMP***\n"))
+
     def test_additional_object_payloads_locks_and_numbering_holes(self):
         document = {
             "version": 1, "database": {"format": "foxen5", "epoch": 123},
@@ -498,8 +544,6 @@ class SeedServerTests(unittest.TestCase):
                           "-ffunction-sections", "-fdata-sections", "tests/dump_seed_tuning.c",
                           "-Wl,--gc-sections", "-o", str(helper)], ROOT)
         actual = json.loads(self.run_command([str(helper)], self.root))
-        for name in ("rwho_passwd", "rwho_server"):
-            actual[name]["value"] = ""
         expected = seed_db.load_yaml((ROOT / "base/seed-tuning.yaml").read_text(), "backend")
         self.assertEqual(expected, actual)
 

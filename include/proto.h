@@ -193,8 +193,6 @@ void dump_db_now(void);
 void delta_dump_now(void);
 long next_clean_time(void);
 void check_clean_time(void);
-long next_rwho_time(void);
-void check_rwho_time(void);
 long mintime(long a, long b);
 long next_muckevent_time(void);
 void next_muckevent(void);
@@ -601,12 +599,6 @@ int Prop_Check(const char* name, const char what);
 void do_rob(dbref player, const char* what);
 void do_kill(dbref player, const char* what, int cost);
 void do_give(dbref player, const char* recipient, int amount);
-/* rwho.c */
-int rwhocli_setup(const char* server, const char* serverpw, const char* myname, const char* comment);
-int rwhocli_shutdown(void);
-int rwhocli_pingalive(void);
-int rwhocli_userlogin(const char* uid, const char* name, time_t tim);
-int rwhocli_userlogout(const char* uid);
 /* sanity.c */
 void SanPrint(dbref player, const char* format, ...);
 void sane_dump_object(dbref player, const char* arg);
@@ -835,7 +827,6 @@ int pnextdescr(int c);
 int pdescrcon(int c);
 int pset_user(int c, dbref who);
 dbref partial_pmatch(const char* name);
-void update_rwho(void);
 void dump_status(void);
 /* version.c */
 void do_credits(dbref player);

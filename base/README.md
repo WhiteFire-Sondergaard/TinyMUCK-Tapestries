@@ -212,6 +212,9 @@ private player data and TLS keys: protect them and remove them when finished.
 
 ### Recovery, shutdown, and backups
 
+- RWHO support has been removed. Legacy RWHO tuning values in databases and
+  parameter files are ignored on load and omitted from newly saved files.
+  Existing dumps and backups can still contain the old plaintext password.
 - Control commands use a per-instance advisory lock. PID checks verify both
   the process directory and executable before signalling it. Startup checks
   for occupied ports and waits for the PID and listeners; a timeout means

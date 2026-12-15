@@ -1695,15 +1695,12 @@ Parameters available:
 (str)  cpenny               - Capitolized currency
 (str)  cpennies             - Capitolized plural currency
 (str)  muckname             - The name of the MUCK
-(str)  rwho_passwd          - Password for RWHO servers (Wizbit only)
-(str)  rwho_server          - RWHO server to connect to (Wizbit only)
 (str)  huh_mesg             - Message for invalid commands
 (str)  leave_mesg           - Message given when QUIT is used
 (str)  idle_boot_mesg       - Message given to an idle booted user
 (str)  register_mesg        - Message for a failed 'create' at login
 (str)  playermax_warnmesg   - Message warning off too many connects
 (str)  playermax_bootmesg   - Error given when a player cannot connect
-(time) rwho_interval        - Interval between RWHO updates
 (time) dump_interval        - Interval between dumps
 (time) dump_warntime        - Warning prior to a dump
 (time) monolithic_interval  - Max time between full DB dumps
@@ -1744,7 +1741,6 @@ Parameters available:
 (bool) dbdump_warning       - Warn about coming DB dumps
 (bool) deltadump_warning    - Warn about coming delta dumps
 (bool) periodic_program_purge - Purge unused programs from memory
-(bool) support_rwho         - Use RWHO server
 (bool) secure_who           - WHO works only in command mode
 (bool) who_doing            - Server support for @doing
 (bool) realms_control       - Support for realm wizzes

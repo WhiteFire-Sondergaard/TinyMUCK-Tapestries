@@ -195,12 +195,6 @@ static int numsocks = 0;
 static int ndescriptors = 0;
 extern void fork_and_dump();
 
-extern int rwhocli_setup(const char* server, const char* serverpw, const char* myname, const char* comment);
-extern int rwhocli_shutdown();
-extern int rwhocli_pingalive();
-extern int rwhocli_userlogin(const char* uid, const char* name, time_t tim);
-extern int rwhocli_userlogout(const char* uid);
-
 void process_commands(void);
 void shovechars(int portc, int* portv);
 static void shutdownsock(struct descriptor_data* d);
@@ -498,10 +492,6 @@ int main(int argc, char** argv)
         }
 
         do_dequeue((dbref)1, "all");
-
-        if (tp_rwho) {
-            rwhocli_shutdown();
-        }
     }
 
     if (sanity_interactive) {
@@ -2698,16 +2688,9 @@ void announce_connect(dbref player)
     /* dbref   tmploc; */
     /* char   *tmpchar; */
     /* int     the_prog; */
-    time_t tt;
 
     if ((loc = getloc(player)) == NOTHING) {
         return;
-    }
-
-    if (tp_rwho) {
-        time(&tt);
-        sprintf(buf, "%d@%s", player, tp_muckname);
-        rwhocli_userlogin(buf, NAME(player), tt);
     }
 
     if ((!Dark(player)) && (!Dark(loc))) {
@@ -2773,11 +2756,6 @@ announce_disconnect(struct descriptor_data* d)
 
     if ((loc = getloc(player)) == NOTHING) {
         return;
-    }
-
-    if (tp_rwho) {
-        sprintf(buf, "%d@%s", player, tp_muckname);
-        rwhocli_userlogout(buf);
     }
 
     if (dequeue_prog(player, 2)) {
@@ -3160,22 +3138,6 @@ dbref partial_pmatch(const char* name)
         d = d->next;
     }
     return (last);
-}
-
-void update_rwho()
-{
-    struct descriptor_data* d;
-    char buf[BUFFER_LEN];
-
-    rwhocli_pingalive();
-    d = descriptor_list;
-    while (d) {
-        if (d->connected) {
-            sprintf(buf, "%d@%s", d->player, tp_muckname);
-            rwhocli_userlogin(buf, NAME(d->player), d->connected_at);
-        }
-        d = d->next;
-    }
 }
 
 static void

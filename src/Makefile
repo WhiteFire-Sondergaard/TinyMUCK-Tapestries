@@ -92,7 +92,7 @@ PROTSRC= boolexp.c case.c compile.c compress.c create.c db.c \
 	help.c inst.c interp.c log.c look.c \
 	msgparse.c move.c crt_malloc.c oldcompress.c player.c predicates.c \
 	p_connects.c p_db.c p_math.c p_misc.c p_props.c p_stack.c p_strings.c \
-	property.c propdirs.c props.c rob.c rwho.c sanity.c set.c signal.c \
+	property.c propdirs.c props.c rob.c sanity.c set.c signal.c \
 	smatch.c speech.c strftime.c stringutil.c timequeue.c timestamp.c \
 	tune.c unparse.c utils.c wiz.c stderr_log.c control.c backup.c
 
@@ -112,7 +112,7 @@ COBJ= balloc.o boolexp.o case.o compile.o compress.o create.o db.o \
 	help.o inst.o interp.o log.o look.o match.o mfuns.o mfuns2.o \
 	msgparse.o move.o crt_malloc.o oldcompress.o player.o predicates.o \
 	p_connects.o p_db.o p_math.o p_misc.o p_props.o p_stack.o p_strings.o \
-	property.o propdirs.o props.o rob.o rwho.o sanity.o signal.o set.o \
+	property.o propdirs.o props.o rob.o sanity.o signal.o set.o \
 	smatch.o speech.o strftime.o stringutil.o timequeue.o timestamp.o \
 	tune.o unparse.o utils.o wiz.o stderr_log.o control.o backup.o
 

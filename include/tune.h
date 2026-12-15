@@ -14,8 +14,6 @@ extern const char* tp_cpenny;
 extern const char* tp_cpennies;
 
 extern const char* tp_muckname;
-extern const char* tp_rwho_passwd;
-extern const char* tp_rwho_server;
 
 extern const char* tp_huh_mesg;
 extern const char* tp_leave_mesg;
@@ -25,7 +23,6 @@ extern const char* tp_playermax_warnmesg;
 extern const char* tp_playermax_bootmesg;
 
 /* times */
-extern int tp_rwho_interval;
 extern int tp_dump_interval;
 extern int tp_dump_warntime;
 extern int tp_monolithic_interval;
@@ -78,7 +75,6 @@ extern int tp_dbdump_warning;
 extern int tp_backup_warning;
 extern int tp_deltadump_warning;
 extern int tp_periodic_program_purge;
-extern int tp_rwho;
 extern int tp_secure_who;
 extern int tp_who_doing;
 extern int tp_realms_control;
