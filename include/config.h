@@ -33,10 +33,6 @@
  */
 #define GOD_PRIV
 
-/* Use to compress string data (recomended)
- */
-#define COMPRESS
-
 /* To use a simple disk basing scheme where properties aren't loaded
  * from the input file until they are needed, define this.
  */
@@ -122,7 +118,6 @@
 
 #define DELTAFILE_NAME "data/deltas-file" /* The file for deltas */
 #define PARMFILE_NAME "data/parmfile.cfg" /* The file for config parms */
-#define WORDLIST_FILE "data/wordlist.txt" /* File for compression dict. */
 
 #define LOG_GRIPE "logs/gripes" /* Gripes Log */
 #define LOG_STATUS "logs/status" /* System errors and stats */

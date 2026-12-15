@@ -266,7 +266,6 @@ extern FILE* delta_outfile;
 #endif
 
 short db_conversion_flag = 0;
-short db_decompression_flag = 0;
 short wizonly_mode = 0;
 
 time_t sel_prof_start_time;
@@ -278,7 +277,6 @@ void show_program_usage(char* prog)
 {
     stderr_log("Usage: %s [<options>] infile dumpfile [portnum [portnum ...]]\n", prog);
     stderr_log("            -convert       load db, save in current format, and quit.\n");
-    stderr_log("            -decompress    when saving db, save in uncompressed format.\n");
     stderr_log("            -nosanity      don't do db sanity checks at startup time.\n");
     stderr_log("            -insanity      load db, then enter interactive sanity editor.\n");
     stderr_log("            -sanfix        attempt to auto-fix a corrupt db after loading.\n");
@@ -323,8 +321,6 @@ int main(int argc, char** argv)
         if (!nomore_options && argv[i][0] == '-') {
             if (!strcmp(argv[i], "-convert")) {
                 db_conversion_flag = 1;
-            } else if (!strcmp(argv[i], "-decompress")) {
-                db_decompression_flag = 1;
             } else if (!strcmp(argv[i], "-nosanity")) {
                 sanity_skip = 1;
             } else if (!strcmp(argv[i], "-insanity")) {
@@ -576,12 +572,6 @@ int notify_nolisten(dbref player, const char* msg, int isprivate)
     int* darr;
     int dcount;
 
-#ifdef COMPRESS
-    extern const char* uncompress(const char*);
-
-    msg = uncompress(msg);
-#endif /* COMPRESS */
-
 #if defined(ANONYMITY)
     msg = unmangle(player, msg);
 #endif
@@ -673,12 +663,7 @@ int notify_from_echo(dbref from, dbref player, const char* msg, int isprivate)
 {
     const char* ptr;
 
-#ifdef COMPRESS
-    extern const char* uncompress(const char*);
-    ptr = uncompress(msg);
-#else
     ptr = msg;
-#endif /* COMPRESS */
 
 #ifdef ANONYMITY
     ptr = unmangle(player, ptr);
@@ -1138,12 +1123,6 @@ void wall_and_flush(const char* msg)
     struct descriptor_data *d, *dnext;
     char buf[BUFFER_LEN + 2];
 
-#ifdef COMPRESS
-    extern const char* uncompress(const char*);
-
-    msg = uncompress(msg);
-#endif /* COMPRESS */
-
     if (!msg || !*msg) {
         return;
     }
@@ -1190,12 +1169,6 @@ void wall_wizards(const char* msg)
 {
     struct descriptor_data *d, *dnext;
     char buf[BUFFER_LEN + 2];
-
-#ifdef COMPRESS
-    extern const char* uncompress(const char*);
-
-    msg = uncompress(msg);
-#endif /* COMPRESS */
 
     strcpy(buf, msg);
     strcat(buf, "\r\n");
@@ -2519,10 +2492,6 @@ dump_users(struct descriptor_data* e, char* user)
     long now;
     char buf[2048];
     char pbuf[64];
-#ifdef COMPRESS
-    extern const char* uncompress(const char*);
-#endif
-
     if (tp_who_doing) {
         wizard = e->connected && God(e->player);
     } else {
@@ -2592,13 +2561,7 @@ dump_users(struct descriptor_data* e, char* user)
                         time_format_1(now - d->connected_at),
                         time_format_2(now - d->last_time),
                         ((FLAGS(d->player) & INTERACTIVE) ? "*" : " "),
-                        GETDOING(d->player) ?
-#ifdef COMPRESS
-                                            uncompress(GETDOING(d->player))
-#else
-                                            GETDOING(d->player)
-#endif
-                                            : "");
+                        GETDOING(d->player) ? GETDOING(d->player) : "");
                 } else {
                     sprintf(buf, "%-*s %10s %4s%s\r\n",
                         PLAYER_NAME_LIMIT + 1,

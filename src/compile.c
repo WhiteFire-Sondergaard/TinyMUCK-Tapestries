@@ -272,7 +272,7 @@ void include_defs(dbref i)
     while (j) {
         strcpy(dirname, "/_defs/");
         strcat(dirname, temp);
-        tmpptr = uncompress(get_property_class(i, dirname));
+        tmpptr = get_property_class(i, dirname);
         if (tmpptr && *tmpptr) {
             insert_def(temp, (char*)tmpptr);
         }

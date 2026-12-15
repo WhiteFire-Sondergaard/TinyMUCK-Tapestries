@@ -102,12 +102,6 @@
 #include "interface.h"
 #include "externs.h"
 
-#ifdef COMPRESS
-#define alloc_compressed(x) alloc_string(compress(x))
-#else /* COMPRESS */
-#define alloc_compressed(x) alloc_string(x)
-#endif /* COMPRESS */
-
 extern int force_level;
 
 static dbref

@@ -46,7 +46,7 @@ void check_properties(const char* dir, dbref obj)
         buf = (char*)malloc(strlen(dir) + strlen(name) + 2);
         (void)strcat(strcpy(buf, dir), name);
         if (prop = (char*)get_property_class(obj, buf)) {
-            printf("%s%c%s\n", buf + 1, PROP_DELIMITER, uncompress(prop));
+            printf("%s%c%s\n", buf + 1, PROP_DELIMITER, prop);
         } else if (val = get_property_value(obj, buf)) {
             printf("%s%c^%d\n", buf + 1, PROP_DELIMITER, val);
         }
@@ -61,9 +61,9 @@ void check_properties(const char* dir, dbref obj)
 void check_common(dbref obj)
 {
     printf("\nObject %s\n", unparse_object(me, obj));
-    printf("Name: %s\n", uncompress(DBFETCH(obj)->name));
+    printf("Name: %s\n", DBFETCH(obj)->name);
     if (GETDESC(obj)) {
-        printf("Desc: %s\n", uncompress(GETDESC(obj)));
+        printf("Desc: %s\n", GETDESC(obj));
     }
     printf("Loc: #%s\n", unparse_object(me, DBFETCH(obj)->location));
     printf("Owner: #%d\n", unparse_object(me, DBFETCH(obj)->owner));
@@ -71,22 +71,22 @@ void check_common(dbref obj)
     printf("Next item: #%d\n", unparse_object(me, DBFETCH(obj)->next));
     printf("Key: %s\n", unparse_boolexp(me, GETLOCK(obj)), 1);
     if (GETFAIL(obj)) {
-        printf("Fail: %s\n", uncompress(GETFAIL(obj)));
+        printf("Fail: %s\n", GETFAIL(obj));
     }
     if (GETSUCC(obj)) {
-        printf("Succ: %s\n", uncompress(GETSUCC(obj)));
+        printf("Succ: %s\n", GETSUCC(obj));
     }
     if (GETDROP(obj)) {
-        printf("Drop: %s\n", uncompress(GETDROP(obj)));
+        printf("Drop: %s\n", GETDROP(obj));
     }
     if (GETOFAIL(obj)) {
-        printf("Ofail: %s\n", uncompress(GETOFAIL(obj)));
+        printf("Ofail: %s\n", GETOFAIL(obj));
     }
     if (GETOSUCC(obj)) {
-        printf("Osucc: %s\n", uncompress(GETOSUCC(obj)));
+        printf("Osucc: %s\n", GETOSUCC(obj));
     }
     if (GETODROP(obj)) {
-        printf("Odrop: %s\n", uncompress(GETODROP(obj)));
+        printf("Odrop: %s\n", GETODROP(obj));
     }
     printf("Properties:\n");
     check_properties("/", obj);

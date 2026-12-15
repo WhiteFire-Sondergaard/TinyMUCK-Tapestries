@@ -114,7 +114,6 @@ extern char* alloc_string(const char*);
 #endif
 
 extern short db_conversion_flag;
-extern short db_decompression_flag;
 
 int number(const char* s);
 void putproperties(FILE* f, int obj);
@@ -649,19 +648,9 @@ dbref db_write(FILE* f)
     putstring(f, "***Foxen5 TinyMUCK DUMP Format***");
 
     putref(f, db_top);
-    putref(f, DB_PARMSINFO
-#ifdef COMPRESS
-            + (db_decompression_flag ? 0 : DB_COMPRESSED)
-#endif
-    );
+    putref(f, DB_PARMSINFO);
     putref(f, tune_count_parms());
     tune_save_parms_to_file(f);
-
-#ifdef COMPRESS
-    if (!db_decompression_flag) {
-        save_compress_words_to_file(f);
-    }
-#endif
 
     db_write_list(f, 1);
 
@@ -773,15 +762,6 @@ getstring_noalloc(FILE* f)
 }
 
 #define getstring(x) alloc_string(getstring_noalloc(x))
-
-#ifdef COMPRESS
-extern const char* compress(const char*);
-extern const char* old_uncompress(const char*);
-
-#define alloc_compressed(x) alloc_string(compress(x))
-#else
-#define alloc_compressed(x) alloc_string(x)
-#endif /* COMPRESS */
 
 /* returns true for numbers of form [ + | - ] <series of digits> */
 int number(const char* s)
@@ -995,12 +975,6 @@ read_program(dbref i)
     return first;
 }
 
-#ifdef COMPRESS
-#define getstring_oldcomp_noalloc(foo) old_uncompress(getstring_noalloc(foo))
-#else
-#define getstring_oldcomp_noalloc(foo) getstring_noalloc(foo)
-#endif
-
 void db_read_object_old(FILE* f, struct object* o, dbref objno)
 {
     dbref exits;
@@ -1010,16 +984,16 @@ void db_read_object_old(FILE* f, struct object* o, dbref objno)
     db_clear_object(objno);
     FLAGS(objno) = 0;
     NAME(objno) = getstring(f);
-    LOADDESC(objno, getstring_oldcomp_noalloc(f));
+    LOADDESC(objno, getstring_noalloc(f));
     o->location = getref(f);
     o->contents = getref(f);
     exits = getref(f);
     o->next = getref(f);
     LOADLOCK(objno, getboolexp(f));
-    LOADFAIL(objno, getstring_oldcomp_noalloc(f));
-    LOADSUCC(objno, getstring_oldcomp_noalloc(f));
-    LOADOFAIL(objno, getstring_oldcomp_noalloc(f));
-    LOADOSUCC(objno, getstring_oldcomp_noalloc(f));
+    LOADFAIL(objno, getstring_noalloc(f));
+    LOADSUCC(objno, getstring_noalloc(f));
+    LOADOFAIL(objno, getstring_noalloc(f));
+    LOADOSUCC(objno, getstring_noalloc(f));
     OWNER(objno) = getref(f);
     pennies = getref(f);
 
@@ -1123,10 +1097,10 @@ void db_read_object_new(FILE* f, struct object* o, dbref objno)
     /* o->exits = getref(f); */
     o->next = getref(f);
     LOADLOCK(objno, getboolexp(f));
-    LOADFAIL(objno, getstring_oldcomp_noalloc(f));
-    LOADSUCC(objno, getstring_oldcomp_noalloc(f));
-    LOADOFAIL(objno, getstring_oldcomp_noalloc(f));
-    LOADOSUCC(objno, getstring_oldcomp_noalloc(f));
+    LOADFAIL(objno, getstring_noalloc(f));
+    LOADSUCC(objno, getstring_noalloc(f));
+    LOADOFAIL(objno, getstring_noalloc(f));
+    LOADOSUCC(objno, getstring_noalloc(f));
 
     /* timestamps mods */
     o->ts.created = current_systime;
@@ -1220,7 +1194,7 @@ void db_read_object_foxen(FILE* f, struct object* o, dbref objno,
     FLAGS(objno) = 0;
     NAME(objno) = getstring(f);
     if (dtype <= 3) {
-        LOADDESC(objno, getstring_oldcomp_noalloc(f));
+        LOADDESC(objno, getstring_noalloc(f));
     }
     o->location = getref(f);
     o->contents = getref(f);
@@ -1237,12 +1211,12 @@ void db_read_object_foxen(FILE* f, struct object* o, dbref objno,
     }
     if (dtype <= 3) {
         /* Lachesis, WhiteFire, and Mage messages */
-        LOADFAIL(objno, getstring_oldcomp_noalloc(f));
-        LOADSUCC(objno, getstring_oldcomp_noalloc(f));
-        LOADDROP(objno, getstring_oldcomp_noalloc(f));
-        LOADOFAIL(objno, getstring_oldcomp_noalloc(f));
-        LOADOSUCC(objno, getstring_oldcomp_noalloc(f));
-        LOADODROP(objno, getstring_oldcomp_noalloc(f));
+        LOADFAIL(objno, getstring_noalloc(f));
+        LOADSUCC(objno, getstring_noalloc(f));
+        LOADDROP(objno, getstring_noalloc(f));
+        LOADOFAIL(objno, getstring_noalloc(f));
+        LOADOSUCC(objno, getstring_noalloc(f));
+        LOADODROP(objno, getstring_noalloc(f));
     }
     tmp = getref(f); /* flags list */
     if (dtype >= 4) {
@@ -1416,54 +1390,35 @@ dbref db_read(FILE* f)
 
     if ((c = getc(f)) == '*') {
         special = getstring(f);
-        if (!strcmp(special, "**TinyMUCK DUMP Format***")) {
-            db_load_format = 1;
-        } else if (!strcmp(special, "**Lachesis TinyMUCK DUMP Format***") || !strcmp(special, "**WhiteFire TinyMUCK DUMP Format***")) {
-            db_load_format = 2;
-        } else if (!strcmp(special, "**Mage TinyMUCK DUMP Format***")) {
-            db_load_format = 3;
-        } else if (!strcmp(special, "**Foxen TinyMUCK DUMP Format***")) {
-            db_load_format = 4;
-        } else if (!strcmp(special, "**Foxen2 TinyMUCK DUMP Format***")) {
-            db_load_format = 5;
-        } else if (!strcmp(special, "**Foxen3 TinyMUCK DUMP Format***")) {
-            db_load_format = 6;
-        } else if (!strcmp(special, "**Foxen4 TinyMUCK DUMP Format***")) {
-            db_load_format = 6;
-            i = getref(f);
-            db_grow(i);
-        } else if (!strcmp(special, "**Foxen5 TinyMUCK DUMP Format***")) {
+        if (!special) {
+            stderr_log("Unsupported empty database header.\n");
+            return -1;
+        }
+        if (!strcmp(special, "**Foxen5 TinyMUCK DUMP Format***")) {
             db_load_format = 7;
             i = getref(f);
             dbflags = getref(f);
+            if (dbflags & DB_COMPRESSED) {
+                stderr_log("Compressed databases are not supported. Decompress with an older server first.\n");
+                free((void*)special);
+                return -1;
+            }
             if (dbflags & DB_PARMSINFO) {
                 parmcnt = getref(f);
                 tune_load_parms_from_file(f, NOTHING, parmcnt);
             }
-            if (dbflags & DB_COMPRESSED) {
-#ifdef COMPRESS
-                init_compress_from_file(f);
-#else
-                stderr_log("This server is not compiled to read compressed databases.\n");
-                return -1;
-#endif
-            }
             db_grow(i);
-        } else if (!strcmp(special, "***Foxen Deltas Dump Extention***")) {
-            db_load_format = 4;
-            doing_deltas = 1;
-        } else if (!strcmp(special, "***Foxen2 Deltas Dump Extention***")) {
-            db_load_format = 5;
-            doing_deltas = 1;
-        } else if (!strcmp(special, "***Foxen4 Deltas Dump Extention***")) {
-            db_load_format = 6;
-            doing_deltas = 1;
         } else if (!strcmp(special, "***Foxen5 Deltas Dump Extention***")) {
             db_load_format = 7;
             doing_deltas = 1;
+        } else {
+            stderr_log("Unsupported database format. Convert to an uncompressed Foxen5 dump with an older server first.\n");
+            free((void*)special);
+            return -1;
         }
         if (doing_deltas && !db) {
             stderr_log("Can't read a deltas file without a dbfile.\n");
+            free((void*)special);
             return -1;
         }
         free((void*)special);
@@ -1471,6 +1426,9 @@ dbref db_read(FILE* f)
             main_db_format = db_load_format;
         }
         c = getc(f); /* get next char */
+    } else {
+        stderr_log("Unsupported database format. Convert to an uncompressed Foxen5 dump with an older server first.\n");
+        return -1;
     }
     for (i = 0;; i++) {
         switch (c) {
@@ -1521,48 +1479,37 @@ dbref db_read(FILE* f)
             } else {
                 free((void*)special);
                 special = getstring(f);
-                if (!special || strcmp(special, "***Foxen Deltas Dump Extention***")) {
-                    if (!special || strcmp(special, "***Foxen2 Deltas Dump Extention***")) {
-                        if (!special || strcmp(special, "***Foxen4 Deltas Dump Extention***")) {
-                            if (!special || strcmp(special, "***Foxen5 Deltas Dump Extention***")) {
-                                if (special) {
-                                    free((void*)special);
-                                }
-                                if (main_db_format == 7 && (dbflags & DB_PARMSINFO)) {
-                                    rewind(f);
-                                    free((void*)getstring(f));
-                                    getref(f);
-                                    getref(f);
-                                    parmcnt = getref(f);
-                                    tune_load_parms_from_file(f, NOTHING, parmcnt);
-                                }
-                                for (i = 0; i < db_top; i++) {
-                                    if (Typeof(i) == TYPE_GARBAGE) {
-                                        DBFETCH(i)->next = recyclable;
-                                        recyclable = i;
-                                    }
-                                }
-                                autostart_progs();
-                                return db_top;
-                            } else {
-                                free((void*)special);
-                                db_load_format = 7;
-                                doing_deltas = 1;
-                            }
-                        } else {
-                            free((void*)special);
-                            db_load_format = 6;
-                            doing_deltas = 1;
-                        }
-                    } else {
-                        free((void*)special);
-                        db_load_format = 5;
-                        doing_deltas = 1;
-                    }
-                } else {
+                if (special && (!strcmp(special, "***Foxen Deltas Dump Extention***")
+                        || !strcmp(special, "***Foxen2 Deltas Dump Extention***")
+                        || !strcmp(special, "***Foxen4 Deltas Dump Extention***"))) {
+                    stderr_log("Unsupported legacy delta format. Convert with an older server first.\n");
                     free((void*)special);
-                    db_load_format = 4;
+                    return -1;
+                }
+                if (special && !strcmp(special, "***Foxen5 Deltas Dump Extention***")) {
+                    free((void*)special);
+                    db_load_format = 7;
                     doing_deltas = 1;
+                } else {
+                    if (special) {
+                        free((void*)special);
+                    }
+                    if (main_db_format == 7 && (dbflags & DB_PARMSINFO)) {
+                        rewind(f);
+                        free((void*)getstring(f));
+                        getref(f);
+                        getref(f);
+                        parmcnt = getref(f);
+                        tune_load_parms_from_file(f, NOTHING, parmcnt);
+                    }
+                    for (i = 0; i < db_top; i++) {
+                        if (Typeof(i) == TYPE_GARBAGE) {
+                            DBFETCH(i)->next = recyclable;
+                            recyclable = i;
+                        }
+                    }
+                    autostart_progs();
+                    return db_top;
                 }
             }
             break;

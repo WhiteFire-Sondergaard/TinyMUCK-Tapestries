@@ -265,15 +265,6 @@ extern const char* unparse_object(dbref player, dbref object);
 extern const char* unparse_boolexp(dbref player, struct boolexp* b, int fullname);
 extern const char* unparse_flags(dbref thing);
 
-/* From compress.c */
-#ifdef COMPRESS
-extern void save_compress_words_to_file(FILE* f);
-extern void init_compress_from_file(FILE* dicto);
-extern const char* compress(const char*);
-extern const char* uncompress(const char*);
-extern void init_compress(void);
-#endif /* COMPRESS */
-
 /* From edit.c */
 extern void interactive(dbref player, const char* command);
 

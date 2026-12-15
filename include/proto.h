@@ -74,15 +74,6 @@ void free_prog(struct inst* c, int siz);
 long size_prog(dbref prog);
 void clear_primitives(void);
 void init_primitives(void);
-/* compress.c */
-unsigned long comp_read_line(FILE* file);
-void clear_buffer(void);
-void save_compress_words_to_file(FILE* f);
-void init_compress_from_file(FILE* dicto);
-void compression_filter(char c);
-void pawprint(void);
-const char* uncompress(const char* s);
-const char* compress(const char* s);
 /* create.c */
 int exit_loop_check(dbref source, dbref dest);
 void do_open(dbref player, const char* direction, const char* linkto);
@@ -334,9 +325,6 @@ void do_drop(dbref player, const char* name, const char* obj);
 void do_recycle(dbref player, const char* name);
 void recycle(dbref player, dbref thing);
 /* crt_malloc.c */
-/* oldcompress.c */
-const char* old_compress(const char* s);
-const char* old_uncompress(const char* s);
 /* player.c */
 dbref lookup_player(const char* name);
 dbref connect_player(const char* name, const char* password);

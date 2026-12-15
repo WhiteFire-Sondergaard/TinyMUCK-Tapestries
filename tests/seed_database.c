@@ -9,7 +9,7 @@
 #include <string.h>
 
 extern int sanity_violated;
-extern short db_conversion_flag, db_decompression_flag;
+extern short db_conversion_flag;
 
 int main(int argc, char** argv)
 {
@@ -20,7 +20,6 @@ int main(int argc, char** argv)
     init_descriptor_lookup();
     init_descr_count_lookup();
     db_conversion_flag = 1;
-    db_decompression_flag = 0;
     assert(init_game("data/std-db.db", "data/harness.db") == 0);
     sanity(NOTHING);
     assert(!sanity_violated);
@@ -29,6 +28,8 @@ int main(int argc, char** argv)
     dbref editor = get_property_dbref(0, "_reg/lib/editor");
     assert(editor >= 0 && Typeof(editor) == TYPE_PROGRAM && !strcmp(NAME(editor), "lib-editor"));
     assert(strcmp(DBFETCH(1)->sp.player.password, "!") == 0);
+    add_property(2, "utf8-test", "Caf\303\251", 0);
+    assert(!strcmp(get_property_class(2, "utf8-test"), "Caf\303\251"));
 
     int programs = 0, failures = 0;
     for (dbref i = 0; i < db_top; i++) {
@@ -64,7 +65,7 @@ int main(int argc, char** argv)
     handle_read_event(GOD, ".end");
     assert(!(FLAGS(GOD) & READMODE));
     const char* saved = get_property_class(2, "seed-test-list#/1");
-    assert(saved && !strcmp(uncompress(saved), "A line from the seed integration test."));
+    assert(saved && !strcmp(saved, "A line from the seed integration test."));
     if (expected_programs == 33) {
         int helper_checks = 0;
         for (dbref i = 0; i < db_top; i++) {

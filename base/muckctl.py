@@ -217,8 +217,8 @@ def settings(args: argparse.Namespace) -> tuple[Settings, Path]:
     if len(set(map(int, numbers))) != len(numbers):
         raise ControlError("Listener ports must be distinct")
     server_args = tuple(args.server_arg if args.server_arg is not None else shlex.split(values["server_args"]))
-    if any(arg not in ("-wizonly", "-nosanity", "-sanfix", "-decompress") for arg in server_args):
-        raise ControlError("Allowed server arguments: -wizonly, -nosanity, -sanfix, -decompress")
+    if any(arg not in ("-wizonly", "-nosanity", "-sanfix") for arg in server_args):
+        raise ControlError("Allowed server arguments: -wizonly, -nosanity, -sanfix")
     timeout = float(values["timeout"])
     if not 0 < timeout <= 3600:
         raise ControlError("Timeout must be greater than zero and at most 3600 seconds")

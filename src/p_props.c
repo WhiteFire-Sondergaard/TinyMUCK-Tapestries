@@ -166,7 +166,7 @@ void prim_getprop(PRIM_PROTOTYPE)
 #endif
             switch (PropType(prptr)) {
             case PROP_STRTYP:
-                temp = get_uncompress(PropDataStr(prptr));
+                temp = PropDataStr(prptr);
                 PushString(temp);
                 break;
             case PROP_LOKTYP:
@@ -241,7 +241,7 @@ void prim_getpropstr(PRIM_PROTOTYPE)
 #endif
             switch (PropType(ptr)) {
             case PROP_STRTYP:
-                temp = get_uncompress(PropDataStr(ptr));
+                temp = PropDataStr(ptr);
                 break;
             /*
              *case PROP_INTTYP:
@@ -376,7 +376,7 @@ void prim_envprop(PRIM_PROTOTYPE)
 #endif
             switch (PropType(ptr)) {
             case PROP_STRTYP:
-                PushString(get_uncompress(PropDataStr(ptr)));
+                PushString(PropDataStr(ptr));
                 break;
             case PROP_INTTYP:
                 result = PropDataVal(ptr);
@@ -441,7 +441,7 @@ void prim_envpropstr(PRIM_PROTOTYPE)
 #endif
             switch (PropType(ptr)) {
             case PROP_STRTYP:
-                temp = get_uncompress(PropDataStr(ptr));
+                temp = PropDataStr(ptr);
                 break;
             /*
              *case PROP_INTTYP:
@@ -793,9 +793,6 @@ void prim_parseprop(PRIM_PROTOTYPE)
 
         strcpy(type, oper1->data.string->data);
         temp = get_property_class(oper3->data.objref, type);
-        if (temp) {
-            temp = get_uncompress(temp);
-        }
 
 #ifdef LOG_PROPS
         log2file("props.log", "#%d (%d) GETPROPSTR: o=%d n=\"%s\" s=\"%s\"",

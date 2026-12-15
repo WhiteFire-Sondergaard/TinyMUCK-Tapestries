@@ -234,7 +234,7 @@ static int parse_dbload;
 static void
 skip_whitespace(void)
 {
-    while (*parsebuf && isspace(*parsebuf)) {
+    while (*parsebuf && isspace((unsigned char)*parsebuf)) {
         parsebuf++;
     }
 }
@@ -289,7 +289,7 @@ parse_boolexp_F(void)
         }
         /* strip trailing whitespace */
         *p-- = '\0';
-        while (isspace(*p)) {
+        while (isspace((unsigned char)*p)) {
             *p-- = '\0';
         }
 
@@ -430,7 +430,7 @@ parse_boolprop(char* buf)
     b->type = BOOLEXP_PROP;
     b->sub1 = b->sub2 = 0;
     b->thing = NOTHING;
-    while (isspace(*type)) {
+    while (isspace((unsigned char)*type)) {
         type++;
     }
     if (*type == PROP_DELIMITER) {
@@ -440,12 +440,12 @@ parse_boolprop(char* buf)
         return TRUE_BOOLEXP;
     }
     /* get rid of trailing spaces */
-    for (temp = class - 1; isspace(*temp); temp--)
+    for (temp = class - 1; isspace((unsigned char)*temp); temp--)
         ;
     temp++;
     *temp = '\0';
     class ++;
-    while (isspace(*class) && *class) {
+    while (isspace((unsigned char)*class) && *class) {
         class ++;
     }
     if (!*class) {
@@ -455,7 +455,7 @@ parse_boolprop(char* buf)
         return TRUE_BOOLEXP;
     }
     /* get rid of trailing spaces */
-    for (temp = class; !isspace(*temp) && *temp; temp++)
+    for (temp = class; !isspace((unsigned char)*temp) && *temp; temp++)
         ;
     *temp = '\0';
 

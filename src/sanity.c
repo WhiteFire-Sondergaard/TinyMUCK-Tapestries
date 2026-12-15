@@ -1159,7 +1159,7 @@ void extract_prop(FILE* f, const char* dir, PropPtr p)
         if (!*PropDataStr(p)) {
             return;
         }
-        ptr2 = uncompress(PropDataStr(p));
+        ptr2 = PropDataStr(p);
         break;
     case PROP_LOKTYP:
         if (PropFlags(p) & PROP_ISUNLOADED) {

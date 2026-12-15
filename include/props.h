@@ -41,8 +41,7 @@ typedef struct plist* PropPtr;
 /* half implemented.  Will be used for stuff like password props. */
 #define PROP_SYSPERMS 0x0100
 
-/* If set, this prop's string value uses Dr.Cat's compression code. */
-#define PROP_COMPRESSED 0x0008
+/* Bit 0x0008 is reserved for compatibility with older database dumps. */
 
 /* Internally used prop flags.  Never stored on disk. */
 #define PROP_ISUNLOADED 0x0200

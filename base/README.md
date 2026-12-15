@@ -7,6 +7,25 @@ This directory is the starting layout for a MUCK instance:
 - [muf_library/](muf_library/README.md): sources to import into a seed database.
 - [logs/](logs/README.md): server logs.
 
+## Upgrading compressed databases
+
+The server no longer reads compressed databases or pre-Foxen5 formats, and no
+longer accepts `-decompress`. Before upgrading, make a backup and work on an
+isolated copy of the complete instance. Using the previous compression-enabled
+server, reconcile any pending delta dumps, then use `-convert -decompress` to
+produce a full, uncompressed Foxen5 database. Verify the converted database
+before replacing the live instance and preserve the original backup.
+
+Compressed Foxen5 base dumps are rejected, but compressed Foxen5 deltas do not
+carry a reliable compression marker. Even an uncompressed base can therefore
+contain undetectable compressed deltas; convert the complete, reconciled
+database with the previous server rather than relying on the base header.
+For older formats, use a previous version to convert them first. The obsolete
+`olddecompress` utility has also been removed.
+
+Database compression is separate from compressed backup archives: existing
+archives remain compressed and must be extracted before conversion.
+
 ## Seed database description
 
 Two standalone seed descriptions are available:
@@ -96,7 +115,7 @@ instance. Output contains:
 - `data/std-db.db`: a full, uncompressed Foxen5 database.
 - `muf/<dbref>.m` and `muf/macros`: remapped sources and selected global macros.
 - `data/parmfile.cfg`: the complete effective tuning table.
-- The bundled player-facing text files and required compression wordlist.
+- The bundled player-facing text files.
 - An empty `logs/` directory and credential-free `seed-report.json`.
 
 No binary is launched or copied. Install `netmuck` and `resolver` into the
@@ -170,7 +189,7 @@ python3 base/muckctl.py --help
 
 `--ports` replaces the entire listener list. Prefix a TLS port with `s`.
 `--server-arg` is repeatable and replaces the configured argument list; supported
-values are `-wizonly`, `-nosanity`, `-sanfix`, and `-decompress`. Conversion and
+values are `-wizonly`, `-nosanity`, and `-sanfix`. Conversion and
 interactive database repair are deliberately not background control commands.
 
 [restart](restart) and [backup](backup) are compatibility entry points.

@@ -125,7 +125,6 @@ class SeedTests(unittest.TestCase):
             ("properties", {"/bad//path": {"type": "string", "value": "x"}}, "expected /path"),
             ("properties", {"/test": {"type": "integer", "value": 2**31}}, "expected integer"),
             ("properties", {"/test": {"type": "string", "value": "x\n"}}, "single-line"),
-            ("properties", {"/test": {"type": "string", "value": "\u00e9"}}, "ASCII"),
             ("properties", {"/test": {"type": "ref", "value": {"ref": "unknown"}}}, "unresolved"),
             ("properties", {"/test": {"type": "integer", "value": 1, "flags": 8}}, "permission"),
         ]
@@ -203,6 +202,15 @@ class SeedTests(unittest.TestCase):
                 props["/test"] = {"type": "string", "value": value}
                 with self.assertRaisesRegex(seed_db.SeedError, "buffer limit"):
                     self.seed()
+
+    def test_utf8_property_and_lock_values(self):
+        self.document["objects"]["program"]["properties"] = {
+            "/label": {"type": "string", "value": "Café"},
+            "/lock": {"type": "lock", "value": {"property": {"path": "/label", "value": "Café"}}},
+        }
+        seed = self.seed()
+        self.assertIn("label:2:Café", seed.property_lines["program"])
+        self.assertIn("lock:4:label:Café", seed.property_lines["program"])
 
     def test_complete_tuning_and_exact_string_encoding(self):
         self.document["tuning"] = {"muckname": {"type": "string", "value": " -Seed"},
@@ -299,8 +307,7 @@ class SeedTests(unittest.TestCase):
         output = self.root / "instance"
         seed_db.write_seed(seed, output, {"admin": "!"})
         files = sorted(path for path in output.rglob("*") if path.is_file())
-        self.assertTrue((output / "data/wordlist.txt").is_file())
-        self.assertEqual(len((output / "data/wordlist.txt").read_text().splitlines()), 4096)
+        self.assertFalse((output / "data/wordlist.txt").exists())
         self.assertTrue(all(path.stat().st_mode & 0o077 == 0 for path in files))
         before = {path: path.read_bytes() for path in files}
         with self.assertRaisesRegex(seed_db.SeedError, "already exists"):
@@ -417,7 +424,7 @@ class SeedServerTests(unittest.TestCase):
         instance = self.root / filename
         seed_db.write_seed(seed, instance, {"admin": "!"})
         server = str(self.source / "netmuck")
-        self.run_command([server, "-convert", "-decompress", "data/std-db.db", "data/converted.db"], instance)
+        self.run_command([server, "-convert", "data/std-db.db", "data/converted.db"], instance)
         self.assertTrue((instance / "data/converted.db").read_bytes().endswith(b"***END OF DUMP***\n"))
         output = self.run_command([server, "-insanity", "data/std-db.db", "data/sanity.db"],
                                   instance, "s\nq\n")
@@ -449,48 +456,84 @@ class SeedServerTests(unittest.TestCase):
     def test_extended_native_loader_sanity_compilation_and_commands(self):
         self.check_native_seed("seed.extended.yaml", 33)
 
+    def test_uncompressed_property_bytes_and_legacy_flags_round_trip(self):
+        seed = seed_db.Seed(ROOT / "base/seed.example.yaml")
+        instance = self.root / "property-bytes"
+        seed_db.write_seed(seed, instance, {"admin": "!"})
+        database = instance / "data/std-db.db"
+        data = database.read_bytes()
+        records = b"raw-byte:2:\xff\x80\nlegacy-flag:10:Caf\xc3\xa9\n"
+        database.write_bytes(data.replace(b"*Props*\n", b"*Props*\n" + records, 1))
+        server = str(self.source / "netmuck")
+        self.run_command([server, "-convert", "data/std-db.db", "data/first.db"], instance)
+        self.run_command([server, "-convert", "data/first.db", "data/second.db"], instance)
+        for name in ("first.db", "second.db"):
+            result = (instance / "data" / name).read_bytes()
+            self.assertEqual(int(result.split(b"\n", 4)[2]) & 2, 0)
+            self.assertIn(b"raw-byte:2:\xff\x80\n", result)
+            self.assertIn(b"legacy-flag:10:Caf\xc3\xa9\n", result)
+
+    def test_rejects_compressed_and_legacy_databases(self):
+        seed = seed_db.Seed(ROOT / "base/seed.example.yaml")
+        instance = self.root / "unsupported-db"
+        seed_db.write_seed(seed, instance, {"admin": "!"})
+        original = (instance / "data/std-db.db").read_bytes()
+        lines = original.split(b"\n", 3)
+        compressed = b"\n".join((lines[0], lines[1], b"3", lines[3]))
+        for name, data, message in (
+            ("compressed", compressed, "Compressed databases are not supported"),
+            ("legacy", b"***Foxen4 TinyMUCK DUMP Format***\n0\n", "Unsupported database format"),
+            ("legacy-delta", original + b"***Foxen4 Deltas Dump Extention***\n",
+             "Unsupported legacy delta format"),
+        ):
+            with self.subTest(name=name):
+                source = instance / f"data/{name}.db"
+                source.write_bytes(data)
+                delta = instance / "data/deltas-file"
+                delta.write_bytes(b"preserve pending delta")
+                result = subprocess.run([str(self.source / "netmuck"), "-convert", str(source),
+                                         f"data/{name}-out.db"], cwd=instance,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stdout)
+                self.assertFalse((instance / f"data/{name}-out.db").exists())
+                self.assertEqual(delta.read_bytes(), b"preserve pending delta")
+
     def test_legacy_rwho_tuning_is_discarded_from_database_and_parameter_file(self):
         names = ("rwho_passwd", "rwho_server", "rwho_interval", "support_rwho")
-        for compressed in (False, True):
-            with self.subTest(compressed=compressed):
-                seed = seed_db.Seed(ROOT / "base/seed.example.yaml")
-                instance = self.root / f"legacy-rwho-{compressed}"
-                seed_db.write_seed(seed, instance, {"admin": "!"})
-                server = str(self.source / "netmuck")
-                database = instance / "data/std-db.db"
-                if compressed:
-                    self.run_command([server, "-convert", "data/std-db.db", "data/compressed.db"], instance)
-                    database = instance / "data/compressed.db"
+        seed = seed_db.Seed(ROOT / "base/seed.example.yaml")
+        instance = self.root / "legacy-rwho"
+        seed_db.write_seed(seed, instance, {"admin": "!"})
+        server = str(self.source / "netmuck")
+        database = instance / "data/std-db.db"
+        lines = database.read_bytes().splitlines(keepends=True)
+        self.assertEqual(lines[0], b"***Foxen5 TinyMUCK DUMP Format***\n")
+        self.assertTrue(int(lines[2]) & 1)
+        legacy = (b"RWHO_PASSWD=-DB_FAKE_SECRET\n", b"RWHO_SERVER=-old.example\n",
+                  b"RWHO_INTERVAL=4m\n", b"SUPPORT_RWHO=yes\n")
+        lines[3] = f"{int(lines[3]) + len(legacy)}\n".encode()
+        lines[4:4] = legacy
+        muckname = next(i for i, line in enumerate(lines) if line.startswith(b"muckname="))
+        lines[muckname] = b"muckname=-Database marker\n"
+        database.write_bytes(b"".join(lines))
 
-                lines = database.read_bytes().splitlines(keepends=True)
-                self.assertEqual(lines[0], b"***Foxen5 TinyMUCK DUMP Format***\n")
-                self.assertTrue(int(lines[2]) & 1)
-                legacy = (b"RWHO_PASSWD=-DB_FAKE_SECRET\n", b"RWHO_SERVER=-old.example\n",
-                          b"RWHO_INTERVAL=4m\n", b"SUPPORT_RWHO=yes\n")
-                lines[3] = f"{int(lines[3]) + len(legacy)}\n".encode()
-                lines[4:4] = legacy
-                muckname = next(i for i, line in enumerate(lines) if line.startswith(b"muckname="))
-                lines[muckname] = b"muckname=-Database marker\n"
-                database.write_bytes(b"".join(lines))
+        parmfile = instance / "data/parmfile.cfg"
+        with parmfile.open("a") as stream:
+            stream.write("rwho_passwd=-FILE_FAKE_SECRET\nrwho_server=-old.example\n"
+                         "rwho_interval=4m\nsupport_rwho=yes\nmuckname=-File marker\n")
 
-                parmfile = instance / "data/parmfile.cfg"
-                with parmfile.open("a") as stream:
-                    stream.write("rwho_passwd=-FILE_FAKE_SECRET\nrwho_server=-old.example\n"
-                                 "rwho_interval=4m\nsupport_rwho=yes\nmuckname=-File marker\n")
-
-                output = self.run_command([server, "-convert", "-decompress",
-                                           str(database), "data/converted.db"], instance)
-                for name in names:
-                    self.assertIn(f"Ignoring obsolete tuning parameter {name}.", output)
-                    self.assertIn(f"Ignoring obsolete tuning parameter {name.upper()}.", output)
-                self.assertNotIn("FAKE_SECRET", output)
-                for path in (instance / "data/converted.db", parmfile):
-                    saved = path.read_text()
-                    self.assertNotIn("FAKE_SECRET", saved)
-                    for name in names:
-                        self.assertNotIn(name + "=", saved.lower())
-                    self.assertIn("muckname=Database marker", saved)
-                self.assertTrue((instance / "data/converted.db").read_bytes().endswith(b"***END OF DUMP***\n"))
+        output = self.run_command([server, "-convert", str(database), "data/converted.db"], instance)
+        for name in names:
+            self.assertIn(f"Ignoring obsolete tuning parameter {name}.", output)
+            self.assertIn(f"Ignoring obsolete tuning parameter {name.upper()}.", output)
+        self.assertNotIn("FAKE_SECRET", output)
+        for path in (instance / "data/converted.db", parmfile):
+            saved = path.read_text()
+            self.assertNotIn("FAKE_SECRET", saved)
+            for name in names:
+                self.assertNotIn(name + "=", saved.lower())
+            self.assertIn("muckname=Database marker", saved)
+        self.assertTrue((instance / "data/converted.db").read_bytes().endswith(b"***END OF DUMP***\n"))
 
     def test_additional_object_payloads_locks_and_numbering_holes(self):
         document = {
@@ -514,6 +557,8 @@ class SeedServerTests(unittest.TestCase):
                           "flags": ["dark"], "flags_extra": 0x1000,
                           "properties": {
                               "/test/ref": {"type": "ref", "value": {"special": "home"}},
+                              "/test/utf8-lock": {"type": "lock", "value": {
+                                  "property": {"path": "/test/utf8", "value": "Café"}}},
                               "/test/lock": {"type": "lock", "value": {"any": [
                                   {"object": {"ref": "admin"}}, {"object": {"ref": "start"}}]}}}},
             },
@@ -524,12 +569,13 @@ class SeedServerTests(unittest.TestCase):
         instance = self.root / "payloads"
         seed_db.write_seed(seed, instance, {"admin": "!", "guest": "!"})
         server = str(self.source / "netmuck")
-        self.run_command([server, "-convert", "-decompress", "data/std-db.db", "data/converted.db"], instance)
+        self.run_command([server, "-convert", "data/std-db.db", "data/converted.db"], instance)
         converted = (instance / "data/converted.db").read_text()
         self.assertIn("\n11\n1\n", converted)
         self.assertIn("\nmuckname= -Seed\n", converted)
         self.assertIn("\nplayer_start=#2\n", converted)
         self.assertIn("test/ref:5:-3", converted)
+        self.assertIn("test/utf8-lock:4:test/utf8:Café", converted)
         self.assertRegex(converted, r"test/lock:4:\(?#1\|#2\)?")
         for name in ("Admin", "Tester"):
             muckctl.password_field(io.BytesIO(converted.encode()), name)
@@ -615,6 +661,22 @@ class SeedServerTests(unittest.TestCase):
         self.assertEqual(muckctl.main(["control-status", request_id, "--config",
                                       str(settings.root / "muckctl.ini")]), 0)
 
+    def test_autostart_compilation_loads_properties_before_delta_creation(self):
+        settings = self.control_instance("autostart")
+        seed = seed_db.Seed(ROOT / "base/seed.example.yaml")
+        program = seed.numbers["cmd_register"]
+        lines = settings.db_in.read_text().splitlines()
+        flags = lines.index(f"#{program}") + 5
+        lines[flags] = str(int(lines[flags]) | 0x20000)
+        settings.db_in.write_text("\n".join(lines) + "\n")
+        (settings.root / f"muf/{program}.m").write_text(
+            '$include $lib/strings\n: main #0 "_test/autostart" "ready" setprop ;\n')
+        process = self.native_process(settings)
+        time.sleep(0.5)
+        muckctl.stop(settings)
+        self.assertEqual(process.wait(timeout=5), 0)
+        self.assertIn("_test/autostart:2:ready", settings.db_out.read_text())
+
     @staticmethod
     def receive_until(connection, marker):
         data = b""
@@ -667,7 +729,7 @@ class SeedServerTests(unittest.TestCase):
                 archive.extractall(restored, filter="data")
             self.assertFalse(list((settings.root / "run").glob("backup-*")))
             (restored / "logs").mkdir()
-            self.run_command([str(settings.binary), "-convert", "-decompress",
+            self.run_command([str(settings.binary), "-convert",
                               "data/std-db.db", "data/converted.db"], restored)
             converted = (restored / "data/converted.db").read_bytes()
             values = [line.split(b":", 2)[2] for line in converted.splitlines()

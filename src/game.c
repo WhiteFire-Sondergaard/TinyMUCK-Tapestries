@@ -518,16 +518,6 @@ int init_game(const char* infile, const char* outfile)
         return -1;
     }
 
-#ifdef DELTADUMPS
-    if ((delta_outfile = fopen(DELTAFILE_NAME, "w")) == NULL) {
-        return -1;
-    }
-
-    if ((delta_infile = fopen(DELTAFILE_NAME, "r")) == NULL) {
-        return -1;
-    }
-#endif
-
     db_free();
     init_primitives(); /* init muf compiler */
     mesg_init(); /* init mpi interpreter */
@@ -540,6 +530,15 @@ int init_game(const char* infile, const char* outfile)
     if (db_read(input_file) < 0) {
         return -1;
     }
+#ifdef DELTADUMPS
+    if ((delta_outfile = fopen(DELTAFILE_NAME, "w")) == NULL) {
+        return -1;
+    }
+
+    if ((delta_infile = fopen(DELTAFILE_NAME, "r")) == NULL) {
+        return -1;
+    }
+#endif
     log_status("LOADING: %s (done)\n", infile);
     stderr_log("LOADING: %s (done)\n", infile);
 

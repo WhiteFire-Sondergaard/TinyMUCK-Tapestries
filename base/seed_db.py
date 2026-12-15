@@ -99,7 +99,7 @@ CONTAINERS = {"room", "player", "thing"}
 PROP_TYPES = {"string": 2, "integer": 3, "lock": 4, "ref": 5}
 NOTHING = {"special": "nothing"}
 RUNTIME_TEXT = ("edit-help.txt", "help.txt", "man.txt", "motd.txt", "mssp.txt",
-                "news.txt", "welcome.txt", "wordlist.txt")
+                "news.txt", "welcome.txt")
 
 
 def fail(path: str, message: str):
@@ -480,8 +480,6 @@ class Seed:
                 value = record["value"]
                 if kind == "string":
                     value = line(value, path + ".value")
-                    if not value.isascii():
-                        fail(path + ".value", "Foxen5 compressed-property strings must be ASCII")
                     if name.startswith("/_defs/"):
                         value = self.remap(value, path, key)
                     elif re.search(r"#[0-9]+", value):
@@ -514,7 +512,7 @@ class Seed:
             value = mapping(value, path, {"path", "value"}, {"path", "value"})
             name = property_path(value["path"], path + ".path")[1:]
             expected = line(value["value"], path + ".value", True)
-            if (not expected.isascii() or any(c in name + expected for c in "&|()") or name != name.strip()
+            if (any(c in name + expected for c in "&|()") or name != name.strip()
                     or any(c.isspace() for c in expected) or name.startswith("!")):
                 fail(path, "property lock cannot contain parser operators, name boundary whitespace, or value whitespace")
             return f"{name}:{expected}"

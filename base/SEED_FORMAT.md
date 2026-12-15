@@ -25,9 +25,9 @@ directory is a command option, not part of the seed's logical model. Existing
 output directories are never overwritten; there is deliberately no force option.
 
 Player-facing data files, logs, binaries, and controller configuration remain
-outside this schema. The builder copies the bundled text templates and required
-compression dictionary, creates an empty log directory, and leaves binary
-installation and controller configuration to the operator.
+outside this schema. The builder copies the bundled text templates, creates an
+empty log directory, and leaves binary installation and controller configuration
+to the operator.
 Generation validates the YAML/references and produces
 a database loadable by the target server. Test loadability with the actual
 server in an isolated directory; sanity checking is a useful integration test.
@@ -60,10 +60,8 @@ An isolated native-server integration test verifies loading, sanity, compilation
 - Mapping order has no database meaning. Sequence order is preserved.
 - YAML nesting is limited to 64 levels. Backend numbers are signed 32-bit
   integers; epochs, timestamps and use counts must be nonnegative.
-- This legacy server interprets high-bit property-string bytes as compression
-  tokens. Property string values and property-lock comparison values must
-  therefore be ASCII; the builder rejects unsupported text rather than
-  corrupting it. YAML and MUF files are UTF-8.
+- Property values can contain UTF-8 bytes, but the server does not promise
+  Unicode-aware character handling or case matching.
 
 ## Top-level fields
 

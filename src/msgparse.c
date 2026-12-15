@@ -329,10 +329,6 @@ safegetprop_strict(dbref player, dbref what, dbref perms, const char* inbuf)
         }
     }
 
-#ifdef COMPRESS
-    ptr = uncompress(ptr);
-#endif
-
     if (!Wizperms(perms)) {
         if (Prop_Hidden(bbuf)) {
             notify_nolisten(player, "PropFetch: Permission denied.", 1);
@@ -1295,10 +1291,6 @@ char* do_parse_mesg_2(dbref player, dbref what, dbref perms, const char* inbuf, 
     int tmprec_cnt = mesg_rec_cnt;
     int tmpinst_cnt = mesg_instr_cnt;
 
-#ifdef COMPRESS
-    abuf = uncompress(abuf);
-#endif /* COMPRESS */
-
     *outbuf = '\0';
     if (new_mvar("how", howvar)) {
         return outbuf;
@@ -1316,10 +1308,6 @@ char* do_parse_mesg_2(dbref player, dbref what, dbref perms, const char* inbuf, 
     }
     strcpy(argvar, match_args);
     strcpy(tmparg, match_args);
-
-#ifdef COMPRESS
-    inbuf = uncompress(inbuf);
-#endif /* COMPRESS */
 
     dptr = MesgParse(inbuf, outbuf);
     if (!dptr) {

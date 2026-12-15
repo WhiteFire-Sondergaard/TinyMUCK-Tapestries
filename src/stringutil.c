@@ -82,10 +82,6 @@ extern const char *uppercase, *lowercase;
 
 #define DOWNCASE(x) (tolower((x)))
 
-#ifdef COMPRESS
-extern const char* uncompress(const char*);
-
-#endif /* COMPRESS */
 
 /*
  * routine to be used instead of strcasecmp() in a sorting routine
@@ -320,10 +316,6 @@ char* pronoun_substitute(dbref player, const char* str)
     prn[0] = '%';
     prn[2] = '\0';
 
-#ifdef COMPRESS
-    str = uncompress(str);
-#endif /* COMPRESS */
-
     strcpy(orig, str);
     str = orig;
 
@@ -344,17 +336,9 @@ char* pronoun_substitute(dbref player, const char* str)
 
                 if (d != 'N' && d != 'n') {
                     if (d == 'A' || d == 'S' || d == 'O' || d == 'P' || d == 'R') {
-#ifdef COMPRESS
-                        self_sub = uncompress(get_property_class(mywhere, prn));
-#else
                         self_sub = get_property_class(mywhere, prn);
-#endif
                     } else {
-#ifdef COMPRESS
-                        self_sub = uncompress(envpropstr(&mywhere, prn));
-#else
                         self_sub = envpropstr(&mywhere, prn);
-#endif
                     }
                 }
 
@@ -586,17 +570,17 @@ const char* unmangle(dbref player, const char* s)
 #ifdef DISKBASE
             propfetch(is, p);
 #endif
-            strcpy(pad, uncompress(PropDataStr(p)));
+            strcpy(pad, PropDataStr(p));
         } else if ((p = get_property(player, pad)) && PropType(p) == PROP_STRTYP) {
 #ifdef DISKBASE
             propfetch(player, p);
 #endif
-            strcpy(pad, uncompress(PropDataStr(p)));
+            strcpy(pad, PropDataStr(p));
         } else if ((p = get_property(is, "@fakename")) && PropType(p) == PROP_STRTYP) {
 #ifdef DISKBASE
             propfetch(is, p);
 #endif
-            strcpy(pad, uncompress(PropDataStr(p)));
+            strcpy(pad, PropDataStr(p));
             else strcpy(pad, NAME(is));
 
             strcat(ptr, pad);

@@ -42,9 +42,6 @@ cat > version.c <<EOF
  * Copyright (c) 1990 Chelsea Dyerman
  * University of California, Berkeley (XCF)
  *
- * Some parts of this code -- in particular the dictionary based compression
- * code is Copyright 1995 by Dragon's Eye Productions
- *
  */
 
 /*

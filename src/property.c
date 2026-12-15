@@ -62,15 +62,6 @@
 #include "externs.h"
 #include "interface.h"
 
-#ifdef COMPRESS
-extern const char* compress(const char*);
-extern const char* old_uncompress(const char*);
-
-#define alloc_compressed(x) alloc_string(compress(x))
-#else /* !COMPRESS */
-#define alloc_compressed(x) alloc_string(x)
-#endif /* COMPRESS */
-
 /* property.c
    A whole new lachesis mod.
    Adds property manipulation routines to TinyMUCK.   */
@@ -125,10 +116,7 @@ void set_property_nofetch(dbref player, const char* type, int flags, int value)
                 remove_property_nofetch(player, type);
             }
         } else {
-            SetPDataStr(p, alloc_compressed((char*)value));
-#ifdef COMPRESS
-            SetPFlagsRaw(p, (flags | PROP_COMPRESSED));
-#endif
+            SetPDataStr(p, alloc_string((char*)value));
         }
         break;
     case PROP_INTTYP:
@@ -362,11 +350,7 @@ int has_property_strict(dbref player, dbref what, const char* type, const char* 
         propfetch(what, p);
 #endif
         if (PropType(p) == PROP_STRTYP) {
-#ifdef COMPRESS
-            str = uncompress(DoNull(PropDataStr(p)));
-#else /* !COMPRESS */
             str = DoNull(PropDataStr(p));
-#endif /* COMPRESS */
 
             ptr = do_parse_mesg(player, what, str, "(Lock)",
                 buf, (MPI_ISPRIVATE | MPI_ISLOCK));
@@ -524,11 +508,7 @@ int genderof(dbref player)
         return GENDER_UNASSIGNED;
     }
 
-#ifdef COMPRESS
-    str = uncompress(DoNull(PropDataStr(p)));
-#else /* !COMPRESS */
     str = DoNull(PropDataStr(p));
-#endif /* COMPRESS */
 
     for (i = 0; i < 100 && str[i]; i++) {
         sex[i] = tolower(str[i]);
@@ -828,7 +808,6 @@ char* displayprop(dbref player, dbref obj, const char* name, char* buf)
 #endif
 
 extern short db_conversion_flag;
-extern short db_decompression_flag;
 
 int db_get_single_prop(FILE* f, dbref obj, long pos)
 {
@@ -886,11 +865,6 @@ int db_get_single_prop(FILE* f, dbref obj, long pos)
     case PROP_STRTYP:
         if (!do_diskbase_propvals || pos) {
             flg &= ~PROP_ISUNLOADED;
-#ifdef COMPRESS
-            if (!(flg & PROP_COMPRESSED)) {
-                value = (char*)old_uncompress(value);
-            }
-#endif
             set_property_nofetch(obj, name, flg, (int)value);
         } else {
             flg |= PROP_ISUNLOADED;
@@ -972,15 +946,7 @@ void db_putprop(FILE* f, const char* dir, PropPtr p)
         if (!*PropDataStr(p)) {
             return;
         }
-        if (db_decompression_flag) {
-#ifdef COMPRESS
-            ptr2 = uncompress(PropDataStr(p));
-#else
-            ptr2 = PropDataStr(p);
-#endif
-        } else {
-            ptr2 = PropDataStr(p);
-        }
+        ptr2 = PropDataStr(p);
         break;
     case PROP_LOKTYP:
         if (PropFlags(p) & PROP_ISUNLOADED) {
