@@ -3,6 +3,9 @@
 #define DUMPDELTAS_MESG "## Saving changed objects ##"
 #define DUMPING_MESG "## Pausing to save database. This may take a while. ##"
 #define DUMPDONE_MESG "## Save complete. ##"
+#define BACKUP_MESG "## Pausing to prepare a backup snapshot. This may take a while. ##"
+#define BACKUPDONE_MESG "## Backup snapshot ready. Play resumes while the archive is prepared. ##"
+#define BACKUPFAIL_MESG "## Backup snapshot failed. See the server logs. ##"
 
 /* Change this to the name of your muck.  ie: FurryMUCK, or Tapestries */
 #define MUCKNAME "NoNameMUCK"
@@ -143,6 +146,7 @@
 
 /* give a bit of warning before a database dump. */
 #define DBDUMP_WARNING 1
+#define BACKUP_WARNING 1
 
 /* give a bit of warning before a delta dump. */
 /* only warns if DBDUMP_WARNING is also 1 */

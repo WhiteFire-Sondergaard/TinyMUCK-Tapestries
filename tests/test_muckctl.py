@@ -30,6 +30,7 @@ FAKE_SERVER = """#!/usr/bin/env python3
 from pathlib import Path
 import select
 import signal
+import shutil
 import socket
 import sys
 import os
@@ -68,7 +69,18 @@ while True:
                 continue
             magic, version, request, verb = connection.recv(256).decode().split()
             if verb == "status":
-                answer(connection, request, verb, "completed", "ready capabilities=status,shutdown,query")
+                answer(connection, request, verb, "completed", "ready capabilities=status,shutdown,backup,query")
+            elif verb == "backup":
+                answer(connection, request, verb, "accepted")
+                answer(connection, request, verb, "running")
+                stage = Path("run/backup-" + request)
+                stage.mkdir(mode=0o700)
+                (stage / "files").mkdir(mode=0o700)
+                for name in ("data", "muf"):
+                    shutil.copytree(name, stage / "files" / name)
+                (stage / "files/data/parmfile.cfg").write_text("backup_warning=yes\\n")
+                shutil.copyfile(output, stage / "database.db")
+                answer(connection, request, verb, "completed", "snapshot-ready")
             elif verb == "shutdown":
                 answer(connection, request, verb, "accepted")
                 output.write_bytes(b"saved\\n***END OF DUMP***\\n")
@@ -530,6 +542,129 @@ class ControlTests(unittest.TestCase):
             ctl.backup(self.settings, "../escape")
         with self.assertRaises(ctl.ControlError):
             ctl.backup(replace(self.settings, backup_dir=self.root / "data/backups"), "")
+
+    def test_live_backup_uses_frozen_sources_and_normalizes_recovery_files(self):
+        settings = replace(self.settings, ports=(free_port(),), timeout=5)
+        program = self.root / "muf/123.m"
+        program.write_bytes(b"before snapshot")
+        self.launch(settings)
+        Path(str(settings.db_out) + ".PANIC").write_bytes(b"stale panic")
+        (self.root / "muf/macros.PANIC").write_bytes(b"stale macros")
+        (self.root / "data/deltas-file").write_bytes(DELTA)
+        open_archive = tarfile.open
+        def while_archiving(*args, **kwargs):
+            if len(args) > 1 and args[1] == "w:bz2":
+                program.write_bytes(b"changed while compressing")
+                self.assertEqual(ctl.control_request(settings, "status").state, "completed")
+            return open_archive(*args, **kwargs)
+        try:
+            with patch.object(ctl.tarfile, "open", side_effect=while_archiving):
+                result = ctl.backup(settings, "live")
+            with tarfile.open(result) as archive:
+                self.assertEqual(archive.extractfile("muf/123.m").read(), b"before snapshot")
+                self.assertEqual(archive.extractfile("data/std-db.db").read(), b"checkpoint\n***END OF DUMP***\n")
+                self.assertNotIn("data/deltas-file", archive.getnames())
+                self.assertFalse(any("PANIC" in name or name.startswith("run/") for name in archive.getnames()))
+            self.assertEqual(result.stat().st_mode & 0o777, 0o600)
+            self.assertFalse(list((self.root / "run").glob("backup-*")))
+            self.assertEqual((self.root / "data/deltas-file").read_bytes(), DELTA)
+        finally:
+            ctl.stop(settings)
+
+    def test_live_backup_failures_never_fall_back_to_copying_live_files(self):
+        for result in (ctl.ControlUnavailable("unavailable"), ctl.ControlTimeout("unconfirmed"),
+                       ctl.ControlReply("a" * 32, "backup", "failed", 123, "snapshot-failed")):
+            with self.subTest(result=result), patch.object(ctl, "running_pid", return_value=123), \
+                    patch.object(ctl, "control_request") as request, patch.object(ctl.os, "kill") as send_signal:
+                if isinstance(result, Exception):
+                    request.side_effect = result
+                else:
+                    request.return_value = result
+                with self.assertRaises(ctl.ControlError):
+                    ctl.backup(self.settings, "")
+                self.assertFalse(list(self.settings.backup_dir.glob("*.tar.bz2")))
+                send_signal.assert_not_called()
+        with patch.object(ctl, "running_pid", return_value=None), \
+                patch.object(ctl, "log_users", return_value=(True, set())), \
+                patch.object(ctl, "control_request", side_effect=ctl.ControlUnavailable("unavailable")):
+            with self.assertRaises(ctl.ControlUnavailable):
+                ctl.backup(self.settings, "")
+        self.assertFalse(list(self.settings.backup_dir.glob("*.tar.bz2")))
+
+    def test_failed_archive_keeps_previous_backup_and_staged_snapshot(self):
+        settings = replace(self.settings, ports=(free_port(),), timeout=5)
+        settings.backup_dir.mkdir()
+        previous = settings.backup_dir / "previous.tar.bz2"
+        previous.write_bytes(b"previous backup")
+        self.launch(settings)
+        try:
+            with patch.object(ctl, "verify_backup", side_effect=ctl.ControlError("checksum mismatch")):
+                with self.assertRaisesRegex(ctl.ControlError, "checksum mismatch"):
+                    ctl.backup(settings, "")
+            self.assertEqual(list(settings.backup_dir.iterdir()), [previous])
+            self.assertEqual(previous.read_bytes(), b"previous backup")
+            stages = list((self.root / "run").glob("backup-*"))
+            self.assertEqual(len(stages), 1)
+            self.assertTrue((stages[0] / "database.db").is_file())
+            self.assertEqual(ctl.control_request(settings, "status").state, "completed")
+        finally:
+            ctl.stop(settings)
+
+    def test_backup_rejects_incomplete_completed_snapshot_without_live_copy_fallback(self):
+        stage = self.root / ("run/backup-" + "a" * 32)
+        stage.mkdir(parents=True, mode=0o700)
+        stage.parent.chmod(0o700)
+        (stage / "files/data").mkdir(parents=True)
+        (stage / "database.db").write_bytes(DUMP)
+        (stage / "files/data/parmfile.cfg").write_bytes(b"")
+        with patch.object(ctl.uuid, "uuid4") as generate, patch.object(ctl, "control_request") as request:
+            generate.return_value.hex = "a" * 32
+            request.return_value = ctl.ControlReply("a" * 32, "backup", "completed", 123, "snapshot-ready")
+            with self.assertRaisesRegex(ctl.ControlError, "Incomplete backup snapshot"):
+                ctl.backup(self.settings, "")
+        self.assertTrue(stage.is_dir())
+        self.assertFalse(list(self.settings.backup_dir.iterdir()))
+
+    def test_backup_detects_changes_during_archive_and_refuses_symlinks(self):
+        program = self.root / "muf/123.m"
+        program.write_bytes(b"original")
+        open_archive = tarfile.open
+        def change_source(*args, **kwargs):
+            if len(args) > 1 and args[1] == "w:bz2":
+                program.write_bytes(b"modified")
+            return open_archive(*args, **kwargs)
+        with patch.object(ctl.tarfile, "open", side_effect=change_source):
+            with self.assertRaisesRegex(ctl.ControlError, "checksum mismatch"):
+                ctl.backup(self.settings, "")
+        self.assertFalse(list(self.settings.backup_dir.iterdir()))
+        outside = self.root.parent / "outside"
+        outside.write_bytes(b"not backup data")
+        (self.root / "muf/unsafe").symlink_to(outside)
+        with self.assertRaisesRegex(ctl.ControlError, "refuses symlinks"):
+            ctl.backup(self.settings, "")
+        self.assertFalse(list(self.settings.backup_dir.iterdir()))
+
+    def test_backup_directory_sync_failure_removes_unconfirmed_archive(self):
+        fsync = os.fsync
+        def fail_directory(fd):
+            if ctl.stat.S_ISDIR(os.fstat(fd).st_mode):
+                raise OSError("directory sync failed")
+            return fsync(fd)
+        with patch.object(ctl.os, "fsync", side_effect=fail_directory):
+            with self.assertRaisesRegex(OSError, "directory sync failed"):
+                ctl.backup(self.settings, "")
+        self.assertFalse(list(self.settings.backup_dir.iterdir()))
+
+    def test_backup_rejects_truncated_compressed_archive_before_publishing(self):
+        verify = ctl.verify_backup
+        def truncate_archive(path, expected):
+            data = path.read_bytes()
+            path.write_bytes(data[:-8])
+            verify(path, expected)
+        with patch.object(ctl, "verify_backup", side_effect=truncate_archive):
+            with self.assertRaisesRegex(ctl.ControlError, "Backup verification failed"):
+                ctl.backup(self.settings, "")
+        self.assertFalse(list(self.settings.backup_dir.iterdir()))
 
     def test_missing_channel_and_failed_save_never_signal_or_restart(self):
         for result in (ctl.ControlUnavailable("unavailable"),

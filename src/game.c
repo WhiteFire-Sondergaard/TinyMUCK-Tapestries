@@ -206,12 +206,12 @@ static int finish_dump(FILE* file, const char* path)
 }
 
 static int
-dump_database_internal(void)
+dump_database_internal(int announce)
 {
     char tmpfile[2048];
     FILE* f;
 
-    if (tp_dbdump_warning) {
+    if (announce && tp_dbdump_warning) {
         wall_and_flush(tp_dumping_mesg);
     }
 
@@ -244,14 +244,29 @@ dump_database_internal(void)
         input_file = replacement;
 
 #ifdef DELTADUMPS
-        fclose(delta_outfile);
-        if ((delta_outfile = fopen(DELTAFILE_NAME, "w")) == NULL) {
+        /* Flush before truncation, but keep both old handles until replacements open. */
+        if (fflush(delta_outfile) != 0) {
             stderr_perror(DELTAFILE_NAME);
             return 0;
         }
-
-        fclose(delta_infile);
-        if ((delta_infile = fopen(DELTAFILE_NAME, "r")) == NULL) {
+        FILE* delta_output = fopen(DELTAFILE_NAME, "w");
+        if (!delta_output) {
+            stderr_perror(DELTAFILE_NAME);
+            return 0;
+        }
+        FILE* delta_input = fopen(DELTAFILE_NAME, "r");
+        if (!delta_input) {
+            stderr_perror(DELTAFILE_NAME);
+            fclose(delta_output);
+            return 0;
+        }
+        int closed = fclose(delta_outfile) == 0;
+        if (fclose(delta_infile) != 0) {
+            closed = 0;
+        }
+        delta_outfile = delta_output;
+        delta_infile = delta_input;
+        if (!closed) {
             stderr_perror(DELTAFILE_NAME);
             return 0;
         }
@@ -286,7 +301,7 @@ dump_database_internal(void)
         return 0;
     }
 
-    if (tp_dbdump_warning) {
+    if (announce && tp_dbdump_warning) {
         wall_and_flush(tp_dumpdone_mesg);
     }
 #ifdef DISKBASE
@@ -361,12 +376,32 @@ int dump_database_checked(void)
     epoch++;
 
     log_status("DUMPING: %s.#%d#\n", dumpfile, epoch);
-    int saved = dump_database_internal();
+    int saved = dump_database_internal(1);
     log_status("DUMPING: %s.#%d# (%s)\n", dumpfile, epoch, saved ? "done" : "FAILED");
     return saved;
 }
 
 time_t last_monolithic_time = 0;
+
+int backup_database_checked(const char* directory)
+{
+    if (tp_backup_warning) {
+        wall_and_flush(tp_backup_mesg);
+    }
+    epoch++;
+    log_status("BACKUP: preparing %s\n", directory);
+    int saved = dump_database_internal(0);
+    if (saved) {
+        last_monolithic_time = current_systime;
+        saved = tune_save_parmsfile_checked() && backup_stage_files(directory, dumpfile);
+    }
+    time(&current_systime);
+    log_status("BACKUP: %s (%s)\n", directory, saved ? "snapshot ready" : "FAILED");
+    if (tp_backup_warning) {
+        wall_and_flush(saved ? tp_backupdone_mesg : tp_backupfail_mesg);
+    }
+    return saved;
+}
 
 /*
  * Named "fork_and_dump()" mostly for historical reasons...
@@ -378,7 +413,7 @@ void fork_and_dump(void)
     last_monolithic_time = current_systime;
     log_status("CHECKPOINTING: %s.#%d#\n", dumpfile, epoch);
 
-    if (!dump_database_internal()) {
+    if (!dump_database_internal(1)) {
         log_status("CHECKPOINT FAILED: %s.#%d#\n", dumpfile, epoch);
     }
     time(&current_systime);

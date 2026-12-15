@@ -234,9 +234,11 @@ private player data and TLS keys: protect them and remove them when finished.
   shortcut and the controller never escalates to SIGKILL.
 - Backups are synchronously compressed `.tar.bz2` archives with unique
   timestamped names. They include `data/`, `muf/`, and the control/config files;
-  binaries and logs are not included. A failed archive is not published as a
-  successful backup. Backups of a running instance warn that files can change
-  during archiving; stop the server for a consistent backup.
+  binaries, logs and runtime sockets are not included. A live backup requests
+  a coordinated snapshot over the local channel; an unavailable channel or
+  failed snapshot never falls back to copying a running instance's files.
+  See [Coordinated backups](#coordinated-backups) for the pause, verification
+  and restore behavior.
 - New control-created files use a restrictive `077` umask. The controller does
   not raise resource limits or run with elevated privileges.
 
@@ -267,9 +269,7 @@ has no control channel: use its in-game `@shutdown`, or explicitly choose
 stop/restart deliberately does not retain the old implicit SIGTERM behavior.
 No live server binary is rebuilt or replaced by the tests.
 
-The initial protocol supports `status`, `shutdown`, and `query`. Future
-checkpoint/backup staging will extend this command set; **the existing live
-backup command is still a non-atomic copy**, not yet a coordinated backup.
+The protocol supports `status`, `shutdown`, `backup`, and `query`.
 The channel is not a shell, MUF interpreter, or unrestricted in-game console.
 
 Each connection accepts one ASCII request packet, at most 255 bytes:
@@ -298,7 +298,7 @@ must be inspected before manually restarting; a failed shutdown is not a promise
 that every in-memory change reached disk.
 
 Request identifiers let you investigate a timed-out operation without submitting
-another shutdown:
+another shutdown or backup:
 
 ```sh
 python3 base/muckctl.py control-status <request-id>
@@ -312,6 +312,73 @@ request, connection loss, or timeout is **unconfirmed**, not proof of failure or
 success. While the synchronous final save is running, the event loop cannot
 answer new queries; retry the read-only status check after it finishes.
 `timeout` governs controller waits; no mutating request is automatically retried.
+
+### Coordinated backups
+
+```sh
+python3 base/muckctl.py backup --label daily
+python3 base/muckctl.py backup --test --label test-result
+```
+
+For a running instance, the server handles `backup` at a command-loop boundary:
+
+1. Make a checked full checkpoint of the current in-memory database and macros,
+   and save the current tuning parameters.
+2. While game commands and deltas remain paused, copy the full database,
+   `data/` and `muf/` into a new private `run/backup-<request-id>/` directory.
+   These are independent byte copies, not hard links to mutable MUF sources.
+   Files and directories are synced before reporting `snapshot-ready`.
+3. Resume play. The controller builds the archive from those frozen copies,
+   not the live database or MUF files. It supplies the configured input and
+   output database paths with the same fresh full dump and omits copied delta
+   and PANIC recovery files so that a restore cannot replay stale changes.
+   Controller/config files are copied separately. Avoid external edits to
+   instance files during snapshot preparation and to controller/config files
+   throughout the backup.
+4. Read the entire compressed archive back, checking its member list, file
+   sizes, SHA-256 contents and compression integrity against the snapshot.
+   Publish and sync the private archive only after verification, then remove
+   that request's staging directory. Existing backups are never pruned here.
+
+The pause includes checkpointing, copying and syncing, but not hashing,
+compression or archive verification. Allow sufficient free space for several
+full database copies, the copied data/MUF files, and the compressed archive.
+Disk-space and permission errors fail explicitly; failed or incomplete archives
+are not advertised as successful backups. Staging refuses symlinks and special
+files instead of following them outside the instance.
+
+Backup announcements are independent of normal dump messages and
+`dbdump_warning`. Configure them in-game with `@tune`:
+
+| Parameter | Meaning |
+| --- | --- |
+| `backup_warning` | Enable/disable backup snapshot announcements (default yes). |
+| `backup_mesg` | The snapshot pause is starting. |
+| `backupdone_mesg` | The snapshot is ready and play resumes; archiving is still pending. |
+| `backupfail_mesg` | Snapshot preparation failed; inspect server logs. |
+
+These are snapshot messages, not a claim that the final archive has been
+published. The controller reports archive completion or failure separately.
+Normal dumps retain their existing messages and settings.
+
+A timeout or disconnected controller does **not** cancel an accepted snapshot.
+Use `control-status <request-id>` after the synchronous operation finishes;
+`backup completed ... snapshot-ready` confirms only the snapshot, not an
+archive. Backup request history is in memory (the last 64 accepted operations),
+not a persistent archive-completion receipt. Do not retry a mutating request
+blindly. Failed or abandoned staging directories remain private for inspection.
+Remove only the particular `run/backup-<request-id>/` once its terminal outcome
+is known or the server has stopped; never remove a possibly active snapshot.
+Scheduling, retention and automatic abandoned-stage cleanup are not implemented.
+
+If the instance is confirmed stopped, `backup` still archives its existing
+files, including pending recovery files, without launching or modifying it.
+Restore into a private directory, provide matching server/resolver binaries
+and a `logs/` directory, and review `muckctl.ini` paths and ports before startup.
+Live snapshots contain fresh full input/output dumps and no pending deltas;
+offline backups may need the controller's ordinary recovery on startup.
+Backups contain private player data and any credentials/keys under `data/`:
+protect both the archive and extracted directory.
 
 ### Per-file log rotation
 

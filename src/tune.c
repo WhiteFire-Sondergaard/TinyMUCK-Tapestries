@@ -14,6 +14,9 @@ const char* tp_deltawarn_mesg = DELTAWARN_MESG;
 const char* tp_dumpdeltas_mesg = DUMPDELTAS_MESG;
 const char* tp_dumping_mesg = DUMPING_MESG;
 const char* tp_dumpdone_mesg = DUMPDONE_MESG;
+const char* tp_backup_mesg = BACKUP_MESG;
+const char* tp_backupdone_mesg = BACKUPDONE_MESG;
+const char* tp_backupfail_mesg = BACKUPFAIL_MESG;
 
 const char* tp_penny = PENNY;
 const char* tp_pennies = PENNIES;
@@ -45,6 +48,9 @@ struct tune_str_entry tune_str_list[] = {
     { "dumpdeltas_mesg", &tp_dumpdeltas_mesg, 0, 1 },
     { "dumping_mesg", &tp_dumping_mesg, 0, 1 },
     { "dumpdone_mesg", &tp_dumpdone_mesg, 0, 1 },
+    { "backup_mesg", &tp_backup_mesg, 0, 1 },
+    { "backupdone_mesg", &tp_backupdone_mesg, 0, 1 },
+    { "backupfail_mesg", &tp_backupfail_mesg, 0, 1 },
     { "penny", &tp_penny, 0, 1 },
     { "pennies", &tp_pennies, 0, 1 },
     { "cpenny", &tp_cpenny, 0, 1 },
@@ -182,6 +188,7 @@ int tp_log_interactive = LOG_INTERACTIVE;
 int tp_log_failed_commands = LOG_FAILED_COMMANDS;
 int tp_log_programs = LOG_PROGRAMS;
 int tp_dbdump_warning = DBDUMP_WARNING;
+int tp_backup_warning = BACKUP_WARNING;
 int tp_deltadump_warning = DELTADUMP_WARNING;
 int tp_periodic_program_purge = PERIODIC_PROGRAM_PURGE;
 int tp_rwho = RWHO;
@@ -224,6 +231,7 @@ struct tune_bool_entry tune_bool_list[] = {
     { "log_failed_commands", &tp_log_failed_commands, 4 },
     { "log_programs", &tp_log_programs, 4 },
     { "dbdump_warning", &tp_dbdump_warning, 0 },
+    { "backup_warning", &tp_backup_warning, 0 },
     { "deltadump_warning", &tp_deltadump_warning, 0 },
     { "periodic_program_purge", &tp_periodic_program_purge, 0 },
     { "support_rwho", &tp_rwho, 0 },

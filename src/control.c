@@ -263,12 +263,46 @@ static void command(int fd)
         result.detail = "unknown-request";
     } else if (!strcmp(verb, "status")) {
         result.state = "completed";
-        result.detail = shutdown_flag ? "shutting-down capabilities=status,shutdown,query"
-                                      : "ready capabilities=status,shutdown,query";
+        result.detail = shutdown_flag ? "shutting-down capabilities=status,shutdown,backup,query"
+                                      : "ready capabilities=status,shutdown,backup,query";
+    } else if (!strcmp(verb, "backup")) {
+        struct control_job* job = find_job(id);
+        if (job) {
+            if (strcmp(job->verb, verb)) {
+                result.detail = "request-id-conflict";
+                reply(fd, &result);
+            } else {
+                reply(fd, job);
+            }
+            return;
+        }
+        if (shutdown_flag) {
+            result.detail = "shutting-down";
+        } else {
+            job = &history[next_job++ % CONTROL_HISTORY];
+            *job = result;
+            job->state = "accepted";
+            job->detail = "ok";
+            reply(fd, job);
+            job->state = "running";
+            reply(fd, job);
+            char directory[80];
+            snprintf(directory, sizeof(directory), "run/backup-%s", id);
+            int saved = backup_database_checked(directory);
+            job->state = saved ? "completed" : "failed";
+            job->detail = saved ? "snapshot-ready" : "snapshot-failed";
+            reply(fd, job);
+            return;
+        }
     } else if (!strcmp(verb, "shutdown")) {
         struct control_job* job = find_job(id);
         if (job) {
-            reply(fd, job);
+            if (strcmp(job->verb, verb)) {
+                result.detail = "request-id-conflict";
+                reply(fd, &result);
+            } else {
+                reply(fd, job);
+            }
             return;
         }
         if (shutdown_job || shutdown_flag) {

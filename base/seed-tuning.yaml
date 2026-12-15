@@ -14,6 +14,18 @@ allow_listeners_obj:
 allow_zombies:
   type: boolean
   value: true
+backup_mesg:
+  type: string
+  value: '## Pausing to prepare a backup snapshot. This may take a while. ##'
+backup_warning:
+  type: boolean
+  value: true
+backupdone_mesg:
+  type: string
+  value: '## Backup snapshot ready. Play resumes while the archive is prepared. ##'
+backupfail_mesg:
+  type: string
+  value: '## Backup snapshot failed. See the server logs. ##'
 clean_interval:
   type: duration
   value: 900

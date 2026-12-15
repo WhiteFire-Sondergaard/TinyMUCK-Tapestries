@@ -9,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -569,6 +570,124 @@ class SeedServerTests(unittest.TestCase):
         self.assertEqual(reply.state, "completed")
         self.assertEqual(muckctl.main(["control-status", request_id, "--config",
                                       str(settings.root / "muckctl.ini")]), 0)
+
+    @staticmethod
+    def receive_until(connection, marker):
+        data = b""
+        while marker not in data:
+            block = connection.recv(65536)
+            if not block:
+                raise AssertionError(f"Connection closed before {marker!r}: {data!r}")
+            data += block
+        return data
+
+    def test_native_backup_freezes_memory_and_sources_with_separate_tune_messages(self):
+        settings = self.control_instance("control-backup")
+        password = secrets.token_urlsafe(24)
+        data = settings.db_in.read_bytes()
+        begin, end, newline = muckctl.password_field(io.BytesIO(data), "SeedWizard")
+        settings.db_in.write_bytes(data[:begin] + muckctl.hash_password(password) + newline + data[end:])
+        process = self.native_process(settings)
+        with socket.create_connection(("127.0.0.1", int(settings.ports[0])), timeout=5) as player:
+            player.sendall(f"connect SeedWizard {password}\n@tune backup_mesg=BACKUP-START\n".encode())
+            self.receive_until(player, b"Parameter set.")
+            for name, value in (("backupdone_mesg", "BACKUP-READY"), ("backupfail_mesg", "BACKUP-FAILED"),
+                                ("dumping_mesg", "ORDINARY-DUMP-START"), ("dumpdone_mesg", "ORDINARY-DUMP-DONE")):
+                player.sendall(f"@tune {name}={value}\n".encode())
+                self.receive_until(player, b"Parameter set.")
+            player.sendall(b"@set #2=backup-check:before\n")
+            self.receive_until(player, b"Property set.")
+            program = next((settings.root / "muf").glob("*.m"))
+            before = program.read_bytes()
+            open_archive = tarfile.open
+            def while_archiving(*args, **kwargs):
+                if len(args) > 1 and args[1] == "w:bz2":
+                    messages = self.receive_until(player, b"BACKUP-READY")
+                    self.assertIn(b"BACKUP-START", messages)
+                    self.assertNotIn(b"ORDINARY-DUMP", messages)
+                    program.write_bytes(b"source changed after snapshot\n")
+                    player.sendall(b"@set #2=backup-check:after\n")
+                    self.receive_until(player, b"Property set.")
+                    self.assertEqual(muckctl.control_request(settings, "status").state, "completed")
+                return open_archive(*args, **kwargs)
+            with mock.patch.object(muckctl.tarfile, "open", side_effect=while_archiving):
+                archive_path = muckctl.backup(settings, "native")
+            with tarfile.open(archive_path) as archive:
+                saved = archive.extractfile("data/std-db.db").read()
+                self.assertEqual(archive.extractfile("data/std-db.new").read(), saved)
+                self.assertEqual(archive.extractfile(program.relative_to(settings.root).as_posix()).read(), before)
+                self.assertIn(b"backup_mesg=BACKUP-START", archive.extractfile("data/parmfile.cfg").read())
+                self.assertNotIn("data/deltas-file", archive.getnames())
+                restored = self.root / "restored-backup"
+                restored.mkdir()
+                archive.extractall(restored, filter="data")
+            self.assertFalse(list((settings.root / "run").glob("backup-*")))
+            (restored / "logs").mkdir()
+            self.run_command([str(settings.binary), "-convert", "-decompress",
+                              "data/std-db.db", "data/converted.db"], restored)
+            converted = (restored / "data/converted.db").read_bytes()
+            values = [line.split(b":", 2)[2] for line in converted.splitlines()
+                      if line.startswith(b"backup-check:")]
+            self.assertEqual(values, [b"before"])
+            output = self.run_command([str(settings.binary), "-insanity",
+                                       "data/std-db.db", "data/sanity.db"], restored, "s\nq\n")
+            self.assertIn("Searching for orphan objects", output)
+            self.assertNotIn("VIOLATION", output)
+            self.assertNotIn('Object "', output)
+            player.sendall(b"@tune dbdump_warning=no\n")
+            self.receive_until(player, b"Parameter set.")
+            outside = self.root / "outside-backup-messages"
+            outside.write_text("not part of the backup")
+            unsafe = settings.root / "muf/unsafe"
+            unsafe.symlink_to(outside)
+            reply = muckctl.control_request(settings, "backup")
+            self.assertEqual(reply.state, "failed")
+            messages = self.receive_until(player, b"BACKUP-FAILED")
+            self.assertIn(b"BACKUP-START", messages)
+            self.assertNotIn(b"ORDINARY-DUMP", messages)
+            self.assertEqual(outside.read_text(), "not part of the backup")
+            unsafe.unlink()
+            muckctl.stop(settings)
+        self.assertEqual(process.wait(timeout=5), 0)
+
+    def test_native_backup_copy_failure_is_queryable_and_server_stays_running(self):
+        settings = self.control_instance("control-backup-failure")
+        process = self.native_process(settings)
+        outside = self.root / "not-instance-data"
+        outside.write_text("must not be followed")
+        unsafe = settings.root / "muf/unsafe"
+        unsafe.symlink_to(outside)
+        request_id = "e" * 32
+        reply = muckctl.control_request(settings, "backup", request_id)
+        self.assertEqual((reply.state, reply.detail), ("failed", "snapshot-failed"))
+        self.assertEqual(muckctl.control_request(settings, "query", request_id), reply)
+        self.assertEqual(muckctl.control_request(settings, "status").state, "completed")
+        self.assertIsNone(process.poll())
+        self.assertEqual(outside.read_text(), "must not be followed")
+        unsafe.unlink()
+        os.mkfifo(unsafe)
+        self.assertEqual(muckctl.control_request(settings, "backup").state, "failed")
+        self.assertEqual(muckctl.control_request(settings, "status").state, "completed")
+        unsafe.unlink()
+        muckctl.stop(settings)
+        self.assertEqual(process.wait(timeout=5), 0)
+
+    def test_native_backup_checkpoint_failure_does_not_confirm_snapshot(self):
+        for failure in ("parameters", "delta"):
+            with self.subTest(failure=failure):
+                settings = self.control_instance("control-backup-checkpoint-failure-" + failure)
+                process = self.native_process(settings)
+                target = settings.root / ("data/parmfile.cfg" if failure == "parameters" else "data/deltas-file")
+                target.unlink()
+                target.mkdir()
+                before = set(settings.backup_dir.glob("*.tar.bz2"))
+                with self.assertRaisesRegex(muckctl.ControlError, "snapshot-failed"):
+                    muckctl.backup(settings, "")
+                self.assertEqual(set(settings.backup_dir.glob("*.tar.bz2")), before)
+                self.assertEqual(muckctl.control_request(settings, "status").state, "completed")
+                target.rmdir()
+                muckctl.stop(settings)
+                self.assertEqual(process.wait(timeout=5), 0)
 
     def test_native_shutdown_save_failure_does_not_restart(self):
         for failure in ("database", "macros", "parameters"):

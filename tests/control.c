@@ -12,6 +12,14 @@
 
 int shutdown_flag, restart_flag;
 static int different_user;
+static int backups;
+
+int backup_database_checked(const char* directory)
+{
+    assert(strstr(directory, "run/backup-") == directory);
+    backups++;
+    return 1;
+}
 
 void log_status(const char* format, ...)
 {
@@ -118,6 +126,28 @@ int main(void)
     expect(fd, "unsupported-command");
     close(fd);
     assert(!shutdown_flag);
+
+    fd = connect_client();
+    request = "MUCKCTL 1 dddddddddddddddddddddddddddddddd backup\n";
+    assert(send(fd, request, strlen(request), 0) == (ssize_t)strlen(request));
+    pump();
+    expect(fd, "backup accepted");
+    expect(fd, "backup running");
+    expect(fd, "snapshot-ready");
+    close(fd);
+    fd = connect_client();
+    assert(send(fd, request, strlen(request), 0) == (ssize_t)strlen(request));
+    pump();
+    expect(fd, "backup completed");
+    assert(backups == 1 && !shutdown_flag);
+    close(fd);
+    fd = connect_client();
+    request = "MUCKCTL 1 dddddddddddddddddddddddddddddddd shutdown\n";
+    assert(send(fd, request, strlen(request), 0) == (ssize_t)strlen(request));
+    pump();
+    expect(fd, "request-id-conflict");
+    assert(!shutdown_flag);
+    close(fd);
 
     fd = connect_client();
     request = "MUCKCTL 1 cccccccccccccccccccccccccccccccc shutdown\n";

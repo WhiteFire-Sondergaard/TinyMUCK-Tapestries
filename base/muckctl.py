@@ -2,6 +2,7 @@
 """Control a TinyMUCK instance using local INI defaults and CLI overrides."""
 
 import argparse
+import bz2
 import calendar
 import configparser
 import ctypes
@@ -12,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 import fcntl
 import getpass
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -295,7 +297,7 @@ def control_reply(packet: bytes, request_id: str, pid: int | None = None) -> Con
         raise ControlError("Invalid local control response framing")
     fields = packet[:-1].decode("ascii").split(" ", 6)
     if (len(fields) != 7 or fields[:3] != ["MUCKCTL", "1", request_id]
-            or fields[3] not in ("status", "shutdown", "query", "error")
+            or fields[3] not in ("status", "shutdown", "backup", "query", "error")
             or fields[4] not in ("accepted", "running", "completed", "failed")
             or not re.fullmatch(r"pid=[1-9][0-9]*", fields[5])):
         raise ControlError("Invalid or mismatched local control response")
@@ -356,7 +358,7 @@ def control_request(settings: Settings, verb: str, request_id: str | None = None
     request_id = request_id or uuid.uuid4().hex
     if not re.fullmatch(r"[0-9a-f]{32}", request_id):
         raise ControlError("Control request ID must be 32 lowercase hexadecimal characters")
-    if verb not in ("status", "shutdown", "query"):
+    if verb not in ("status", "shutdown", "backup", "query"):
         raise ControlError(f"Unsupported local control command: {verb}")
     deadline = time.monotonic() + (settings.timeout if timeout is None else timeout)
     try:
@@ -379,7 +381,7 @@ def control_request(settings: Settings, verb: str, request_id: str | None = None
                 reply = control_reply(packet, request_id, peer_pid)
                 if verb != "query" and reply.verb != verb:
                     raise ControlError("Control response command mismatch")
-                if verb != "shutdown" or reply.state in ("completed", "failed"):
+                if verb not in ("shutdown", "backup") or reply.state in ("completed", "failed"):
                     return reply
     except ControlUnavailable:
         raise
@@ -894,29 +896,150 @@ def start(settings: Settings) -> None:
     raise ControlError(f"Startup unconfirmed after {settings.timeout:g}s; inspect {settings.root / 'logs'} and run status before retrying")
 
 
+def backup_digest(stream: BinaryIO) -> str:
+    digest = hashlib.sha256()
+    while block := stream.read(1024 * 1024):
+        digest.update(block)
+    return digest.hexdigest()
+
+
+def backup_members(root: Path, paths: set[Path]) -> dict[str, Path]:
+    members = {}
+    def collect(path: Path) -> None:
+        info = path.lstat()
+        if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+            raise ControlError(f"Backup refuses symlinks and special files: {path}")
+        name = path.relative_to(root).as_posix()
+        if name in members:
+            return
+        members[name] = path
+        if stat.S_ISDIR(info.st_mode):
+            for child in sorted(path.iterdir()):
+                collect(child)
+    for path in sorted(paths):
+        if path.exists() or path.is_symlink():
+            collect(path)
+    return members
+
+
+def verify_backup(path: Path, expected: dict[str, tuple[bool, int, str]]) -> None:
+    seen = set()
+    with bz2.open(path, "rb") as compressed, tarfile.open(fileobj=compressed, mode="r|") as archive:
+        for member in archive:
+            if member.name in seen or member.name not in expected:
+                raise ControlError(f"Unexpected or duplicate backup member: {member.name}")
+            seen.add(member.name)
+            directory, size, digest = expected[member.name]
+            if directory:
+                if not member.isdir():
+                    raise ControlError(f"Backup directory mismatch: {member.name}")
+            else:
+                if not member.isfile() or member.size != size:
+                    raise ControlError(f"Backup file mismatch: {member.name}")
+                stream = archive.extractfile(member)
+                if stream is None:
+                    raise ControlError(f"Unreadable backup member: {member.name}")
+                with stream:
+                    if backup_digest(stream) != digest:
+                        raise ControlError(f"Backup checksum mismatch: {member.name}")
+        while compressed.read(1024 * 1024):
+            pass
+    if seen != expected.keys():
+        raise ControlError("Backup is missing expected members")
+
+
 def backup(settings: Settings, label: str) -> Path:
     if label and not re.fullmatch(r"[A-Za-z0-9_-]+", label):
         raise ControlError("Backup label may contain only letters, digits, underscores and hyphens")
-    if running_pid(settings) is not None:
-        print("Warning: live backup is not an atomic snapshot; use in-game @dump first or stop the server", file=sys.stderr)
-    require_dump(settings.db_in)
-    if any(settings.backup_dir.is_relative_to(settings.root / name) for name in ("data", "muf")):
-        raise ControlError("Backup directory cannot be inside data or muf")
+    if any(settings.backup_dir.is_relative_to(settings.root / name) for name in ("data", "muf", "run")):
+        raise ControlError("Backup directory cannot be inside data, muf or run")
     settings.backup_dir.mkdir(parents=True, exist_ok=True)
+    request_id = uuid.uuid4().hex
+    stage = None
+    source = settings.root
+    print(f"Requesting backup snapshot: {request_id}")
+    try:
+        reply = control_request(settings, "backup", request_id)
+    except ControlUnavailable:
+        if running_pid(settings) is not None or log_users(settings)[0]:
+            raise
+        require_dump(settings.db_in)
+    else:
+        if reply.state != "completed" or reply.detail != "snapshot-ready":
+            raise ControlError(f"Backup snapshot failed: {reply.detail}; request {request_id}. "
+                               f"Inspect run/backup-{request_id} and server logs")
+        stage = control_runtime(settings) / ("backup-" + request_id)
+        info = stage.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ControlError(f"Unsafe backup staging directory: {stage}")
+        source = stage / "files"
+        staged = backup_members(stage, {source, stage / "database.db"})
+        required = ("database.db", "files", "files/data", "files/muf",
+                    "files/data/parmfile.cfg", "files/muf/macros")
+        if any(name not in staged for name in required) or not all(
+                staged[name].is_dir() for name in ("files", "files/data", "files/muf")) or not all(
+                staged[name].is_file() for name in ("database.db", "files/data/parmfile.cfg", "files/muf/macros")):
+            raise ControlError(f"Incomplete backup snapshot: {stage}")
+        require_dump(stage / "database.db")
+        for database in (settings.db_in, settings.db_out):
+            copied = source / database.relative_to(settings.root)
+            copied.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+            shutil.copyfile(stage / "database.db", copied)
+        for relative in (Path(str(settings.db_out.relative_to(settings.root)) + ".PANIC"),
+                         Path("data/deltas-file"), Path("data/deltas-file.incomplete"), Path("muf/macros.PANIC")):
+            (source / relative).unlink(missing_ok=True)
+        for name in ("muckctl.py", "muckctl.ini", "restart", "backup"):
+            original = settings.root / name
+            if original.exists() or original.is_symlink():
+                backup_members(settings.root, {original})
+                shutil.copyfile(original, source / name)
+        print(f"Snapshot ready: {stage}; compressing with the MUCK running")
     stamp = datetime.now().strftime("%Y_%m_%d-%H%M%S-%f")
     target = settings.backup_dir / f"{settings.root.name}-{stamp}{'-' + label if label else ''}.tar.bz2"
-    paths = {settings.db_in, settings.db_out, settings.db_old, Path(str(settings.db_out) + ".PANIC")}
-    paths.update(settings.root / name for name in ("data", "muf", "muckctl.py", "muckctl.ini", "restart", "backup"))
+    paths = {source / path.relative_to(settings.root) for path in
+             (settings.db_in, settings.db_out, settings.db_old, Path(str(settings.db_out) + ".PANIC"))}
+    paths.update(source / name for name in ("data", "muf", "muckctl.py", "muckctl.ini", "restart", "backup"))
+    members = backup_members(source, paths)
+    expected = {}
+    for name, path in members.items():
+        if path.is_dir():
+            expected[name] = (True, 0, "")
+        else:
+            with path.open("rb") as stream:
+                expected[name] = (False, os.fstat(stream.fileno()).st_size, backup_digest(stream))
     with tempfile.NamedTemporaryFile(dir=settings.backup_dir, prefix=".muckctl-backup-", delete=False) as stream:
         temporary = Path(stream.name)
     try:
         with tarfile.open(temporary, "w:bz2", dereference=True) as archive:
-            for path in sorted(paths):
-                if path.exists() and not any(parent in paths for parent in path.parents):
-                    archive.add(path, arcname=str(path.relative_to(settings.root)))
-        os.replace(temporary, target)
+            for name, path in sorted(members.items()):
+                archive.add(path, arcname=name, recursive=False)
+        try:
+            verify_backup(temporary, expected)
+        except (EOFError, OSError, tarfile.TarError) as error:
+            raise ControlError(f"Backup verification failed for {temporary}: {error}") from error
+        with temporary.open("rb") as stream:
+            os.fsync(stream.fileno())
+        os.link(temporary, target)
+        try:
+            directory = os.open(settings.backup_dir, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except OSError:
+            target.unlink()
+            raise
+    except (OSError, ControlError, tarfile.TarError):
+        if stage is not None:
+            print(f"Backup failed; snapshot retained for inspection: {stage}", file=sys.stderr)
+        raise
     finally:
         temporary.unlink(missing_ok=True)
+    if stage is not None:
+        try:
+            shutil.rmtree(stage)
+        except OSError as error:
+            raise ControlError(f"Backup published at {target}, but staging cleanup failed: {stage}: {error}") from error
     print(f"Backup complete: {target}")
     return target
 
