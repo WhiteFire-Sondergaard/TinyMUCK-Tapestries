@@ -145,20 +145,6 @@ typedef int dbref; /* offset into db */
 #define SETOECHO(x, y) SETMESG(x, "_/oecho", y)
 #define SETPECHO(x, y) SETMESG(x, "_/pecho", y)
 
-#define LOADMESG(x, y, z)             \
-    {                                 \
-        add_prop_nofetch(x, y, z, 0); \
-        DBDIRTY(x);                   \
-    }
-#define LOADDESC(x, y) LOADMESG(x, "_/de", y)
-#define LOADIDESC(x, y) LOADMESG(x, "_/ide", y)
-#define LOADSUCC(x, y) LOADMESG(x, "_/sc", y)
-#define LOADFAIL(x, y) LOADMESG(x, "_/fl", y)
-#define LOADDROP(x, y) LOADMESG(x, "_/dr", y)
-#define LOADOSUCC(x, y) LOADMESG(x, "_/osc", y)
-#define LOADOFAIL(x, y) LOADMESG(x, "_/ofl", y)
-#define LOADODROP(x, y) LOADMESG(x, "_/odr", y)
-
 #define SETLOCK(x, y)                                  \
     {                                                  \
         set_property(x, "_/lok", PROP_LOKTYP, (int)y); \
@@ -195,8 +181,6 @@ typedef int dbref; /* offset into db */
 #define CHOWN_OK 0x400 /* this player can be @chowned to */
 #define JUMP_OK 0x800 /* A room which can be jumped from, or */
 /* a player who can be jumped to */
-#define GENDER_MASK 0x3000 /* 2 bits of gender */
-#define GENDER_SHIFT 12 /* 0x1000 is 12 bits over (for shifting) */
 #define GENDER_UNASSIGNED 0x0 /* unassigned - the default */
 #define GENDER_NEUTER 0x1 /* neuter */
 #define GENDER_FEMALE 0x2 /* for women */
@@ -560,8 +544,6 @@ extern dbref getref(FILE*); /* Read a database reference from a file. */
 
 extern void putref(FILE*, dbref); /* Write one ref to the file */
 
-extern struct boolexp* getboolexp(FILE*); /* get a boolexp */
-extern void putboolexp(FILE*, struct boolexp*); /* put a boolexp */
 
 extern int db_write_object(FILE*, dbref); /* write one object to file */
 

@@ -7,7 +7,6 @@ int eval_boolexp(dbref player, struct boolexp* b, dbref thing);
 struct boolexp* parse_boolexp(dbref player, const char* buf, int dbloadp);
 long size_boolexp(struct boolexp* b);
 struct boolexp* negate_boolexp(struct boolexp* b);
-struct boolexp* getboolexp(FILE* f);
 void free_boolexp(struct boolexp* b);
 /* case.c */
 /* compile.c */
@@ -115,14 +114,10 @@ dbref getref(FILE* f);
 void fgets_or_abort(char* buf, int size, FILE* f);
 int number(const char* s);
 void getproperties(FILE* f, dbref obj);
-void skipproperties(FILE* f, dbref obj);
 void db_free_object(dbref i);
 void db_free(void);
 struct line* get_new_line(void);
 struct line* read_program(dbref i);
-void db_read_object_old(FILE* f, struct object* o, dbref objno);
-void db_read_object_new(FILE* f, struct object* o, dbref objno);
-void db_read_object_foxen(FILE* f, struct object* o, dbref objno, int dtype, int read_before);
 void autostart_progs(void);
 dbref db_read(FILE* f);
 /* debugger.c */

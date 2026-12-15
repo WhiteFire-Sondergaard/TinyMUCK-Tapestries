@@ -20,8 +20,9 @@ Compressed Foxen5 base dumps are rejected, but compressed Foxen5 deltas do not
 carry a reliable compression marker. Even an uncompressed base can therefore
 contain undetectable compressed deltas; convert the complete, reconciled
 database with the previous server rather than relying on the base header.
-For older formats, use a previous version to convert them first. The obsolete
-`olddecompress` utility has also been removed.
+For older formats, or Foxen5 dumps containing legacy property sections instead
+of `*Props*` sections, use a previous version to convert them first. The
+obsolete `olddecompress` utility has also been removed.
 
 Database compression is separate from compressed backup archives: existing
 archives remain compressed and must be extracted before conversion.

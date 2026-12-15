@@ -485,6 +485,10 @@ class SeedServerTests(unittest.TestCase):
             ("legacy", b"***Foxen4 TinyMUCK DUMP Format***\n0\n", "Unsupported database format"),
             ("legacy-delta", original + b"***Foxen4 Deltas Dump Extention***\n",
              "Unsupported legacy delta format"),
+            ("missing-props", original.replace(b"*Props*\n", b"", 1),
+             "Invalid Foxen5 property header"),
+            ("legacy-props", original.replace(b"*Props*\n", b"***Property list start ***\n", 1),
+             "Invalid Foxen5 property header"),
         ):
             with self.subTest(name=name):
                 source = instance / f"data/{name}.db"
@@ -498,6 +502,33 @@ class SeedServerTests(unittest.TestCase):
                 self.assertIn(message, result.stdout)
                 self.assertFalse((instance / f"data/{name}-out.db").exists())
                 self.assertEqual(delta.read_bytes(), b"preserve pending delta")
+
+    def test_foxen5_delta_and_legacy_antilock_are_preserved(self):
+        settings = self.control_instance("foxen5-delta")
+        original = settings.db_in.read_bytes()
+        lines = original.splitlines(keepends=True)
+        parameter_count = int(lines[3])
+        lines[2] = b"0\n"
+        del lines[3:4 + parameter_count]
+        original = b"".join(lines)
+        start = original.index(b"\n#2\n") + 1
+        end = original.index(b"\n#1\n", start) + 1
+        delta = original[start:end].splitlines(keepends=True)
+        delta[5] = f"{int(delta[5]) | 8}\n".encode()
+        props = delta.index(b"*Props*\n")
+        delta.insert(props + 1, b"_/lok:4:key:yes\n")
+        delta.insert(props + 2, b"delta-test:2:updated\n")
+        settings.db_in.write_bytes(
+            original + b"***Foxen5 Deltas Dump Extention***\n" + b"".join(delta) + b"***END OF DUMP***\n")
+        self.run_command([str(settings.binary), "-convert", str(settings.db_in),
+                          "data/converted.db"], settings.root)
+        process = self.native_process(settings)
+        muckctl.stop(settings)
+        self.assertEqual(process.wait(timeout=5), 0)
+        for path in (settings.root / "data/converted.db", settings.db_out):
+            output = path.read_bytes()
+            self.assertIn(b"delta-test:2:updated\n", output)
+            self.assertRegex(output, rb"_/lok:4:!.*key:yes")
 
     def test_legacy_rwho_tuning_is_discarded_from_database_and_parameter_file(self):
         names = ("rwho_passwd", "rwho_server", "rwho_interval", "support_rwho")

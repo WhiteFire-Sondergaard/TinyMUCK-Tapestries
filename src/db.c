@@ -95,7 +95,6 @@
 struct object* db = 0;
 dbref db_top = 0;
 dbref recyclable = NOTHING;
-int db_load_format = 0;
 
 #ifndef DB_INITIAL_SIZE
 #define DB_INITIAL_SIZE 10000
@@ -356,7 +355,7 @@ void putprops_copy(FILE* f, dbref obj)
         putproperties(f, obj);
         return;
     }
-    if (db_load_format < 7 || db_conversion_flag) {
+    if (db_conversion_flag) {
         if (fetchprops_priority(obj, 1) || fetch_propvals(obj, "/")) {
             fseek(f, 0L, 2);
         }
@@ -789,8 +788,7 @@ now: void getproperties(FILE *f, dbref obj)
 ***/
 void getproperties(FILE* f, dbref obj)
 {
-    char buf[BUFFER_LEN * 3], *p;
-    int datalen;
+    char buf[BUFFER_LEN * 3];
 
 #ifdef DISKBASE
     /* if no props, then don't bother looking. */
@@ -806,50 +804,20 @@ void getproperties(FILE* f, dbref obj)
     fgets_or_abort(buf, sizeof(buf), f);
 
     if (strcmp(buf, "Props*\n")) {
-        /* initialize first line stuff */
-        fgets_or_abort(buf, sizeof(buf), f);
-        while (1) {
-            /* fgets reads in \n too! */
-            if (!strcmp(buf, "***Property list end ***\n") || !strcmp(buf, "*End*\n")) {
-                break;
-            }
-            p = index(buf, PROP_DELIMITER);
-            *(p++) = '\0'; /* Purrrrrrrrrr... */
-            datalen = strlen(p);
-            p[datalen - 1] = '\0';
-
-            if ((p - buf) >= BUFFER_LEN) {
-                buf[BUFFER_LEN - 1] = '\0';
-            }
-            if (datalen >= BUFFER_LEN) {
-                p[BUFFER_LEN - 1] = '\0';
-            }
-
-            if ((*p == '^') && (number(p + 1))) {
-                add_prop_nofetch(obj, buf, NULL, atol(p + 1));
-            } else {
-                if (*buf) {
-                    add_prop_nofetch(obj, buf, p, 0);
-                }
-            }
-            fgets_or_abort(buf, sizeof(buf), f);
-        }
-    } else {
-        db_getprops(f, obj);
+        stderr_log("Invalid Foxen5 property header for object #%d.\n", obj);
+        abort();
     }
+    db_getprops(f, obj);
 }
 
 #ifdef DISKBASE
-void skipproperties(FILE* f, dbref obj)
+static void skipproperties(FILE* f, dbref obj)
 {
     char buf[BUFFER_LEN * 3];
     int islisten = 0;
 
-    /* get rid of first line */
     fgets_or_abort(buf, sizeof(buf), f);
-
-    fgets_or_abort(buf, sizeof(buf), f);
-    while (strcmp(buf, "***Property list end ***\n") && strcmp(buf, "*End*\n")) {
+    while (strcmp(buf, "*End*\n")) {
         if (!islisten) {
             if (string_prefix(buf, "_listen")) {
                 islisten = 1;
@@ -975,177 +943,58 @@ read_program(dbref i)
     return first;
 }
 
-void db_read_object_old(FILE* f, struct object* o, dbref objno)
+static int db_read_object_foxen(FILE* f, struct object* o, dbref objno,
+    int read_before)
 {
-    dbref exits;
-    int pennies;
-    const char* password;
-
-    db_clear_object(objno);
-    FLAGS(objno) = 0;
-    NAME(objno) = getstring(f);
-    LOADDESC(objno, getstring_noalloc(f));
-    o->location = getref(f);
-    o->contents = getref(f);
-    exits = getref(f);
-    o->next = getref(f);
-    LOADLOCK(objno, getboolexp(f));
-    LOADFAIL(objno, getstring_noalloc(f));
-    LOADSUCC(objno, getstring_noalloc(f));
-    LOADOFAIL(objno, getstring_noalloc(f));
-    LOADOSUCC(objno, getstring_noalloc(f));
-    OWNER(objno) = getref(f);
-    pennies = getref(f);
-
-    /* timestamps mods */
-    o->ts.created = current_systime;
-    o->ts.lastused = current_systime;
-    o->ts.usecount = 0;
-    o->ts.modified = current_systime;
-
-    FLAGS(objno) |= getref(f);
-    /*
-     * flags have to be checked for conflict --- if they happen to coincide
-     * with chown_ok flags and jump_ok flags, we bump them up to the
-     * corresponding HAVEN and ABODE flags
-     */
-    if (FLAGS(objno) & CHOWN_OK) {
-        FLAGS(objno) &= ~CHOWN_OK;
-        FLAGS(objno) |= HAVEN;
-    }
-    if (FLAGS(objno) & JUMP_OK) {
-        FLAGS(objno) &= ~JUMP_OK;
-        FLAGS(objno) |= ABODE;
-    }
-    password = getstring(f);
-    /* convert GENDER flag to property */
-    switch ((FLAGS(objno) & GENDER_MASK) >> GENDER_SHIFT) {
-    case GENDER_NEUTER:
-        add_property(objno, "sex", "neuter", 0);
-        break;
-    case GENDER_FEMALE:
-        add_property(objno, "sex", "female", 0);
-        break;
-    case GENDER_MALE:
-        add_property(objno, "sex", "male", 0);
-        break;
-    default:
-        break;
-    }
-    /* For downward compatibility with databases using the */
-    /* obsolete ANTILOCK flag. */
-    if (FLAGS(objno) & ANTILOCK) {
-        LOADLOCK(objno, negate_boolexp(copy_bool(GETLOCK(objno))))
-        FLAGS(objno) &= ~ANTILOCK;
-    }
-    switch (FLAGS(objno) & TYPE_MASK) {
-    case TYPE_THING:
-        o->sp.thing.home = exits;
-        o->exits = NOTHING;
-        o->sp.thing.value = pennies;
-        break;
-    case TYPE_ROOM:
-        o->sp.room.dropto = o->location;
-        o->location = NOTHING;
-        o->exits = exits;
-        break;
-    case TYPE_EXIT:
-        if (o->location == NOTHING) {
-            o->sp.exit.ndest = 0;
-            o->sp.exit.dest = NULL;
-        } else {
-            o->sp.exit.ndest = 1;
-            o->sp.exit.dest = (dbref*)malloc(sizeof(dbref));
-            (o->sp.exit.dest)[0] = o->location;
-        }
-        o->location = NOTHING;
-        break;
-    case TYPE_PLAYER:
-        o->sp.player.home = exits;
-        o->exits = NOTHING;
-        o->sp.player.pennies = pennies;
-        o->sp.player.password = password;
-        o->sp.player.descrs = NULL;
-        o->sp.player.descr_count = 0;
-        break;
-    case TYPE_GARBAGE:
-        OWNER(objno) = NOTHING;
-        o->next = recyclable;
-        recyclable = objno;
-
-#ifdef DISKBASE
-        dirtyprops(objno);
-#endif
-
-        free((void*)NAME(objno));
-        NAME(objno) = "<garbage>";
-        SETDESC(objno, "<recyclable>");
-        break;
-    }
-}
-
-void db_read_object_new(FILE* f, struct object* o, dbref objno)
-{
+    char header[sizeof("Props*\n")];
     int j;
 
+    if (read_before) {
+        db_free_object(objno);
+    }
     db_clear_object(objno);
+
     FLAGS(objno) = 0;
     NAME(objno) = getstring(f);
-    LOADDESC(objno, getstring_noalloc(f));
     o->location = getref(f);
     o->contents = getref(f);
-    /* o->exits = getref(f); */
     o->next = getref(f);
-    LOADLOCK(objno, getboolexp(f));
-    LOADFAIL(objno, getstring_noalloc(f));
-    LOADSUCC(objno, getstring_noalloc(f));
-    LOADOFAIL(objno, getstring_noalloc(f));
-    LOADOSUCC(objno, getstring_noalloc(f));
+    FLAGS(objno) = getref(f) & ~DUMP_MASK;
 
-    /* timestamps mods */
-    o->ts.created = current_systime;
-    o->ts.lastused = current_systime;
-    o->ts.usecount = 0;
-    o->ts.modified = current_systime;
-
-    /* OWNER(objno) = getref(f); */
-    /* o->pennies = getref(f); */
-    FLAGS(objno) |= getref(f);
-
-    /*
-     * flags have to be checked for conflict --- if they happen to coincide
-     * with chown_ok flags and jump_ok flags, we bump them up to the
-     * corresponding HAVEN and ABODE flags
-     */
-    if (FLAGS(objno) & CHOWN_OK) {
-        FLAGS(objno) &= ~CHOWN_OK;
-        FLAGS(objno) |= HAVEN;
+    o->ts.created = getref(f);
+    o->ts.lastused = getref(f);
+    o->ts.usecount = getref(f);
+    o->ts.modified = getref(f);
+    if (getc(f) != '*') {
+        stderr_log("Invalid Foxen5 property header for object #%d.\n", objno);
+        return -1;
     }
-    if (FLAGS(objno) & JUMP_OK) {
-        FLAGS(objno) &= ~JUMP_OK;
-        FLAGS(objno) |= ABODE;
+#ifdef DISKBASE
+    o->propsfpos = ftell(f);
+#endif
+    if (!fgets(header, sizeof(header), f) || strcmp(header, "Props*\n")) {
+        stderr_log("Invalid Foxen5 property header for object #%d.\n", objno);
+        return -1;
     }
-    /* convert GENDER flag to property */
-    switch ((FLAGS(objno) & GENDER_MASK) >> GENDER_SHIFT) {
-    case GENDER_NEUTER:
-        add_property(objno, "sex", "neuter", 0);
-        break;
-    case GENDER_FEMALE:
-        add_property(objno, "sex", "female", 0);
-        break;
-    case GENDER_MALE:
-        add_property(objno, "sex", "male", 0);
-        break;
-    default:
-        break;
-    }
+#ifdef DISKBASE
+    skipproperties(f, objno);
+#else
+    db_getprops(f, objno);
+#endif
 
-    /* o->password = getstring(f); */
-    /* For downward compatibility with databases using the */
-    /* obsolete ANTILOCK flag. */
+    /* A Foxen5 dump may still contain the obsolete ANTILOCK flag. */
     if (FLAGS(objno) & ANTILOCK) {
+        long pos = ftell(f);
+        if (pos < 0) {
+            stderr_log("Cannot save position while loading object #%d.\n", objno);
+            return -1;
+        }
         LOADLOCK(objno, negate_boolexp(copy_bool(GETLOCK(objno))))
         FLAGS(objno) &= ~ANTILOCK;
+        if (fseek(f, pos, SEEK_SET) != 0) {
+            stderr_log("Cannot restore position while loading object #%d.\n", objno);
+            return -1;
+        }
     }
     switch (FLAGS(objno) & TYPE_MASK) {
     case TYPE_THING:
@@ -1161,155 +1010,6 @@ void db_read_object_new(FILE* f, struct object* o, dbref objno)
         break;
     case TYPE_EXIT:
         o->sp.exit.ndest = getref(f);
-        o->sp.exit.dest = (dbref*)malloc(sizeof(dbref)
-            * o->sp.exit.ndest);
-        for (j = 0; j < o->sp.exit.ndest; j++) {
-            (o->sp.exit.dest)[j] = getref(f);
-        }
-        OWNER(objno) = getref(f);
-        break;
-    case TYPE_PLAYER:
-        o->sp.player.home = getref(f);
-        o->exits = getref(f);
-        o->sp.player.pennies = getref(f);
-        o->sp.player.password = getstring(f);
-        o->sp.player.descrs = NULL;
-        o->sp.player.descr_count = 0;
-        break;
-    }
-}
-
-/* Reads in Foxen, Foxen[234], WhiteFire, Mage or Lachesis DB Formats */
-void db_read_object_foxen(FILE* f, struct object* o, dbref objno,
-    int dtype, int read_before)
-{
-    int tmp, c, prop_flag = 0;
-    int j = 0;
-
-    if (read_before) {
-        db_free_object(objno);
-    }
-    db_clear_object(objno);
-
-    FLAGS(objno) = 0;
-    NAME(objno) = getstring(f);
-    if (dtype <= 3) {
-        LOADDESC(objno, getstring_noalloc(f));
-    }
-    o->location = getref(f);
-    o->contents = getref(f);
-    o->next = getref(f);
-    if (dtype < 6) {
-        LOADLOCK(objno, getboolexp(f));
-    }
-    if (dtype == 3) {
-        /* Mage timestamps */
-        o->ts.created = getref(f);
-        o->ts.modified = getref(f);
-        o->ts.lastused = getref(f);
-        o->ts.usecount = 0;
-    }
-    if (dtype <= 3) {
-        /* Lachesis, WhiteFire, and Mage messages */
-        LOADFAIL(objno, getstring_noalloc(f));
-        LOADSUCC(objno, getstring_noalloc(f));
-        LOADDROP(objno, getstring_noalloc(f));
-        LOADOFAIL(objno, getstring_noalloc(f));
-        LOADOSUCC(objno, getstring_noalloc(f));
-        LOADODROP(objno, getstring_noalloc(f));
-    }
-    tmp = getref(f); /* flags list */
-    if (dtype >= 4) {
-        tmp &= ~DUMP_MASK;
-    }
-    FLAGS(objno) |= tmp;
-
-#ifdef FLUSHCHANGED
-    FLAGS(objno) &= ~SAVED_DELTA;
-#endif
-
-    if (dtype != 3) {
-        /* Foxen and WhiteFire timestamps */
-        o->ts.created = getref(f);
-        o->ts.lastused = getref(f);
-        o->ts.usecount = getref(f);
-        o->ts.modified = getref(f);
-    }
-    c = getc(f);
-    if (c == '*') {
-
-#ifdef DISKBASE
-        o->propsfpos = ftell(f);
-        if (o->propsmode == PROPS_CHANGED) {
-            getproperties(f, objno);
-        } else {
-            skipproperties(f, objno);
-        }
-#else
-        getproperties(f, objno);
-#endif
-
-        prop_flag++;
-    } else {
-        /* do our own getref */
-        int sign = 0;
-        char buf[BUFFER_LEN];
-        int i = 0;
-
-        if (c == '-') {
-            sign = 1;
-        } else if (c != '+') {
-            buf[i] = c;
-            i++;
-        }
-        while ((c = getc(f)) != '\n') {
-            buf[i] = c;
-            i++;
-        }
-        buf[i] = '\0';
-        j = atol(buf);
-        if (sign) {
-            j = -j;
-        }
-
-        /* set gender stuff */
-        /* convert GENDER flag to property */
-        switch ((FLAGS(objno) & GENDER_MASK) >> GENDER_SHIFT) {
-        case GENDER_NEUTER:
-            add_property(objno, "sex", "neuter", 0);
-            break;
-        case GENDER_FEMALE:
-            add_property(objno, "sex", "female", 0);
-            break;
-        case GENDER_MALE:
-            add_property(objno, "sex", "male", 0);
-            break;
-        default:
-            break;
-        }
-    }
-
-    /* o->password = getstring(f); */
-    /* For downward compatibility with databases using the */
-    /* obsolete ANTILOCK flag. */
-    if (FLAGS(objno) & ANTILOCK) {
-        LOADLOCK(objno, negate_boolexp(copy_bool(GETLOCK(objno))))
-        FLAGS(objno) &= ~ANTILOCK;
-    }
-    switch (FLAGS(objno) & TYPE_MASK) {
-    case TYPE_THING:
-        o->sp.thing.home = prop_flag ? getref(f) : j;
-        o->exits = getref(f);
-        OWNER(objno) = getref(f);
-        o->sp.thing.value = getref(f);
-        break;
-    case TYPE_ROOM:
-        o->sp.room.dropto = prop_flag ? getref(f) : j;
-        o->exits = getref(f);
-        OWNER(objno) = getref(f);
-        break;
-    case TYPE_EXIT:
-        o->sp.exit.ndest = prop_flag ? getref(f) : j;
         if (o->sp.exit.ndest) { /* only allocate space for linked exits */
             o->sp.exit.dest = (dbref*)malloc(sizeof(dbref) * (o->sp.exit.ndest));
         }
@@ -1319,7 +1019,7 @@ void db_read_object_foxen(FILE* f, struct object* o, dbref objno,
         OWNER(objno) = getref(f);
         break;
     case TYPE_PLAYER:
-        o->sp.player.home = prop_flag ? getref(f) : j;
+        o->sp.player.home = getref(f);
         o->exits = getref(f);
         o->sp.player.pennies = getref(f);
         o->sp.player.password = getstring(f);
@@ -1338,14 +1038,11 @@ void db_read_object_foxen(FILE* f, struct object* o, dbref objno,
         o->sp.program.start = 0;
         o->sp.program.pubs = 0;
 
-        if (dtype < 5 && MLevel(objno) == 0) {
-            SetMLevel(objno, 2);
-        }
-
         break;
     case TYPE_GARBAGE:
         break;
     }
+    return 0;
 }
 
 void autostart_progs()
@@ -1380,12 +1077,11 @@ dbref db_read(FILE* f)
     struct object* o;
     const char* special;
     int doing_deltas;
-    int main_db_format = 0;
+    int reading_full_db = 0;
     int parmcnt;
     int dbflags = 0;
     char c;
 
-    db_load_format = 0;
     doing_deltas = 0;
 
     if ((c = getc(f)) == '*') {
@@ -1395,7 +1091,7 @@ dbref db_read(FILE* f)
             return -1;
         }
         if (!strcmp(special, "**Foxen5 TinyMUCK DUMP Format***")) {
-            db_load_format = 7;
+            reading_full_db = 1;
             i = getref(f);
             dbflags = getref(f);
             if (dbflags & DB_COMPRESSED) {
@@ -1409,7 +1105,6 @@ dbref db_read(FILE* f)
             }
             db_grow(i);
         } else if (!strcmp(special, "***Foxen5 Deltas Dump Extention***")) {
-            db_load_format = 7;
             doing_deltas = 1;
         } else {
             stderr_log("Unsupported database format. Convert to an uncompressed Foxen5 dump with an older server first.\n");
@@ -1422,9 +1117,6 @@ dbref db_read(FILE* f)
             return -1;
         }
         free((void*)special);
-        if (!doing_deltas) {
-            main_db_format = db_load_format;
-        }
         c = getc(f); /* get next char */
     } else {
         stderr_log("Unsupported database format. Convert to an uncompressed Foxen5 dump with an older server first.\n");
@@ -1449,22 +1141,8 @@ dbref db_read(FILE* f)
 
             /* read it in */
             o = DBFETCH(thisref);
-            switch (db_load_format) {
-            case 0:
-                db_read_object_old(f, o, thisref);
-                break;
-            case 1:
-                db_read_object_new(f, o, thisref);
-                break;
-            case 2:
-            case 3:
-            case 4:
-            case 5:
-            case 6:
-            case 7:
-                db_read_object_foxen(f, o, thisref,
-                    db_load_format, doing_deltas);
-                break;
+            if (db_read_object_foxen(f, o, thisref, doing_deltas) < 0) {
+                return -1;
             }
             if (Typeof(thisref) == TYPE_PLAYER) {
                 OWNER(thisref) = thisref;
@@ -1488,13 +1166,12 @@ dbref db_read(FILE* f)
                 }
                 if (special && !strcmp(special, "***Foxen5 Deltas Dump Extention***")) {
                     free((void*)special);
-                    db_load_format = 7;
                     doing_deltas = 1;
                 } else {
                     if (special) {
                         free((void*)special);
                     }
-                    if (main_db_format == 7 && (dbflags & DB_PARMSINFO)) {
+                    if (reading_full_db && (dbflags & DB_PARMSINFO)) {
                         rewind(f);
                         free((void*)getstring(f));
                         getref(f);

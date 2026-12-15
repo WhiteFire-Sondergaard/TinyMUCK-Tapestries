@@ -256,7 +256,6 @@ extern void do_usage(dbref player);
 extern int eval_boolexp(dbref player, struct boolexp* b, dbref thing);
 extern struct boolexp* parse_boolexp(dbref player, const char* string, int dbloadp);
 extern struct boolexp* copy_bool(struct boolexp* old);
-extern struct boolexp* getboolexp(FILE* f);
 extern struct boolexp* negate_boolexp(struct boolexp* b);
 extern void free_boolexp(struct boolexp* b);
 
