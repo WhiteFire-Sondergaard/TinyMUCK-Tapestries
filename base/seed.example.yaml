@@ -86,8 +86,9 @@ objects:
     destinations: [{ref: gathering_area}]
 
   exit_lsedit:
+    source_dbref: 944
     type: exit
-    name: lsedit
+    name: "lsedit;lsedi;lsed;lse"
     owner: {ref: admin}
     location: {ref: global}
     destinations: [{ref: cmd_lsedit}]

@@ -68,6 +68,8 @@ the seed's candidate list-editing command. Its direct includes are `lib/lmgr`,
 `lib/editor`, and `lib/strings`; the example also includes the editor's
 transitive `lib/edit` and `lib/stackrng` dependencies. This is an additional
 command, not another entry in the original registered-library list.
+Its global command exit was `#944`, named `lsedit;lsedi;lsed;lse`; the seed
+preserves these abbreviations.
 
 [cmd-@register.muf](cmd-@register.muf) was copied unchanged from `963.m`
 (`#963`). It defines its own helpers and has no `$include` dependencies. The
