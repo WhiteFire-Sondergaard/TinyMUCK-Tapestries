@@ -335,13 +335,15 @@ request history is bounded and does not survive a process restart. An unknown
 request, connection loss, or timeout is **unconfirmed**, not proof of failure or
 success. While the synchronous final save is running, the event loop cannot
 answer new queries; retry the read-only status check after it finishes.
-`timeout` governs controller waits; no mutating request is automatically retried.
+`timeout` governs ordinary controller waits; backup snapshot and resume requests
+use `backup_timeout`. No mutating request is automatically retried.
 
 ### Coordinated backups
 
 ```sh
 python3 base/muckctl.py backup --label daily
 python3 base/muckctl.py backup --test --label test-result
+python3 base/muckctl.py backup --backup-timeout 600 --label large-system
 ```
 
 For a running instance, the server handles `backup` at a command-loop boundary:
@@ -390,12 +392,38 @@ These are snapshot messages, not a claim that the final archive has been
 published. The controller reports archive completion or failure separately.
 Normal dumps retain their existing messages and settings.
 
+`backup_timeout` in `[muck]` defaults to **300 seconds**, independently of the
+ordinary 30-second `timeout`. Both settings must be greater than zero and at
+most 3600 seconds. `--backup-timeout` overrides the backup setting for one
+invocation. For compatibility, `backup --timeout 600` also overrides its
+snapshot wait, unless `--backup-timeout` is explicitly supplied. These limits
+apply to snapshot preparation or its read-only resume query, not subsequent
+hashing, compression or archive verification.
+
 A timeout or disconnected controller does **not** cancel an accepted snapshot.
 Use `control-status <request-id>` after the synchronous operation finishes;
 `backup completed ... snapshot-ready` confirms only the snapshot, not an
-archive. Backup request history is in memory (the last 64 accepted operations),
-not a persistent archive-completion receipt. Do not retry a mutating request
-blindly. Failed or abandoned staging directories remain private for inspection.
+archive. To finish archiving that existing snapshot without another pause:
+
+```sh
+python3 base/muckctl.py backup --resume <request-id> --label resumed
+python3 base/muckctl.py backup --test --resume <request-id>
+```
+
+Resume sends only an authenticated read-only `query`. It requires a completed
+`backup` result with `snapshot-ready` and the retained private staging directory.
+The same resume command can recover from an archive/compression failure while
+the snapshot remains available. It still verifies the archive before publishing
+it and removes staging only after success. An already archived/removed snapshot,
+unknown ID, failed or unfinished request, shutdown ID or unavailable control
+channel is refused, never replaced with a fresh checkpoint or a live file copy.
+
+Backup request history is in memory (the last 64 accepted operations), not a
+persistent archive-completion receipt. Resume therefore requires the original
+server to remain running and retain that request's history; it is not an
+offline recovery command and cannot confirm a snapshot after a server restart.
+Do not retry a mutating request blindly. Failed or abandoned staging directories
+remain private for inspection.
 Remove only the particular `run/backup-<request-id>/` once its terminal outcome
 is known or the server has stopped; never remove a possibly active snapshot.
 Scheduling, retention and automatic abandoned-stage cleanup are not implemented.

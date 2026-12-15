@@ -34,6 +34,7 @@ import shutil
 import socket
 import sys
 import os
+import time
 
 args = sys.argv[sys.argv.index("--") + 1:]
 output = Path(args[1])
@@ -55,9 +56,15 @@ Path("run/control.sock").unlink(missing_ok=True)
 control.bind("run/control.sock")
 Path("run/control.sock").chmod(0o600)
 control.listen()
+history = {}
 def answer(connection, request, verb, state, detail="ok"):
     packet = f"MUCKCTL 1 {request} {verb} {state} pid={os.getpid()} {detail}\\n"
-    connection.send(packet.encode())
+    if verb == "backup" and state in ("completed", "failed"):
+        history[request] = (verb, state, detail)
+    try:
+        connection.send(packet.encode())
+    except (BrokenPipeError, ConnectionResetError):
+        print(f"control reply delivery failed for {request}", file=sys.stderr)
     return packet
 output.write_bytes(b"checkpoint\\n***END OF DUMP***\\n")
 Path("netmuck.pid").write_text(str(os.getpid()))
@@ -73,6 +80,8 @@ while True:
             elif verb == "backup":
                 answer(connection, request, verb, "accepted")
                 answer(connection, request, verb, "running")
+                if Path("backup-delay").exists():
+                    time.sleep(float(Path("backup-delay").read_text()))
                 stage = Path("run/backup-" + request)
                 stage.mkdir(mode=0o700)
                 (stage / "files").mkdir(mode=0o700)
@@ -81,6 +90,8 @@ while True:
                 (stage / "files/data/parmfile.cfg").write_text("backup_warning=yes\\n")
                 shutil.copyfile(output, stage / "database.db")
                 answer(connection, request, verb, "completed", "snapshot-ready")
+            elif verb == "query" and request in history:
+                answer(connection, request, *history[request])
             elif verb == "shutdown":
                 answer(connection, request, verb, "accepted")
                 output.write_bytes(b"saved\\n***END OF DUMP***\\n")
@@ -446,6 +457,34 @@ class ControlTests(unittest.TestCase):
                 self.config.write_text("[muck]\n" + ("" if extra.startswith("ports") else "ports = 4201\n") + extra + "\n")
                 self.assertEqual(self.command("start", "--dry-run"), 1)
 
+    def test_backup_wait_overrides_are_independent_of_other_command_timeouts(self):
+        self.config.write_text("[muck]\nports = 4201\ntimeout = 7\nbackup_timeout = 120\n")
+        for extra, expected in (([], (7, 120)), (["--timeout", "9"], (9, 9)),
+                                (["--backup-timeout", "180"], (7, 180)),
+                                (["--timeout", "9", "--backup-timeout", "150"], (9, 150))):
+            with self.subTest(extra=extra):
+                args = ctl.parser().parse_args(["backup", "--config", str(self.config), *extra])
+                actual, _ = ctl.settings(args)
+                self.assertEqual((actual.timeout, actual.backup_timeout), expected)
+        args = ctl.parser().parse_args(["start", "--config", str(self.config), "--timeout", "9"])
+        self.assertEqual(ctl.settings(args)[0].backup_timeout, 120)
+        for value in ("0", "nan", "inf", "3601"):
+            with self.subTest(value=value):
+                self.assertEqual(self.command("backup", "--backup-timeout", value, "--dry-run"), 1)
+
+    def test_backup_timeout_is_copied_and_test_cli_override_is_preserved(self):
+        destination = self.root.with_name("game.test")
+        copied = ctl.snapshot(replace(self.settings, backup_timeout=123), destination)
+        args = ctl.parser().parse_args(["backup", "--config", str(copied.root / "muckctl.ini")])
+        self.assertEqual(ctl.settings(args)[0].backup_timeout, 123)
+        with patch.object(ctl, "backup") as archive:
+            self.assertEqual(self.command("backup", "--test", "--backup-timeout", "321",
+                                          "--resume", "a" * 32), 0)
+        current = archive.call_args.args[0]
+        self.assertEqual(current.root, destination)
+        self.assertEqual(current.backup_timeout, 321)
+        self.assertEqual(archive.call_args.kwargs["resume"], "a" * 32)
+
     def test_partial_delta_is_preserved_and_only_complete_part_applied(self):
         delta = self.root / "data/deltas-file"
         delta.write_bytes(DELTA + b"unfinished")
@@ -591,6 +630,64 @@ class ControlTests(unittest.TestCase):
                 ctl.backup(self.settings, "")
         self.assertFalse(list(self.settings.backup_dir.glob("*.tar.bz2")))
 
+    def test_delayed_snapshot_can_be_resumed_without_another_checkpoint(self):
+        settings = replace(self.settings, ports=(free_port(),), timeout=5, backup_timeout=0.025)
+        self.launch(settings)
+        (self.root / "backup-delay").write_text("0.2")
+        request_id = "a" * 32
+        try:
+            with patch.object(ctl.uuid, "uuid4") as generate, \
+                    patch.object(ctl, "control_request", wraps=ctl.control_request) as request:
+                generate.return_value.hex = request_id
+                with self.assertRaisesRegex(ctl.ControlTimeout, "backup --resume " + request_id):
+                    ctl.backup(settings, "")
+                self.assertFalse(list(settings.backup_dir.glob("*.tar.bz2")))
+                resumed = replace(settings, backup_timeout=5)
+                archive_path = ctl.backup(resumed, "resumed", resume=request_id)
+                self.assertEqual([call.args[1] for call in request.call_args_list], ["backup", "query"])
+                self.assertEqual(request.call_args_list[0].kwargs["timeout"], 0.025)
+                self.assertEqual(request.call_args_list[1].kwargs["timeout"], 5)
+            self.assertTrue(archive_path.is_file())
+            self.assertFalse((self.root / ("run/backup-" + request_id)).exists())
+        finally:
+            ctl.stop(settings)
+
+    def test_resume_requires_confirmed_backup_completion_and_existing_stage(self):
+        request_id = "b" * 32
+        replies = (ctl.ControlUnavailable("unavailable"),
+                   ctl.ControlReply(request_id, "query", "failed", 123, "unknown-request"),
+                   ctl.ControlReply(request_id, "backup", "running", 123, "ok"),
+                   ctl.ControlReply(request_id, "backup", "failed", 123, "snapshot-failed"),
+                   ctl.ControlReply(request_id, "shutdown", "completed", 123, "snapshot-ready"))
+        for result in replies:
+            with self.subTest(result=result), patch.object(ctl, "control_request") as request, \
+                    patch.object(ctl, "log_users") as discover, patch.object(ctl.os, "kill") as send_signal:
+                if isinstance(result, Exception):
+                    request.side_effect = result
+                else:
+                    request.return_value = result
+                with self.assertRaises(ctl.ControlError):
+                    ctl.backup(self.settings, "", resume=request_id)
+                request.assert_called_once_with(self.settings, "query", request_id,
+                                                timeout=self.settings.backup_timeout)
+                discover.assert_not_called()
+                send_signal.assert_not_called()
+                self.assertFalse(list(self.settings.backup_dir.glob("*.tar.bz2")))
+        (self.root / "run").mkdir(mode=0o700)
+        with patch.object(ctl, "control_request") as request:
+            request.return_value = ctl.ControlReply(request_id, "backup", "completed", 123, "snapshot-ready")
+            with self.assertRaisesRegex(ctl.ControlError, "already archived or removed"):
+                ctl.backup(self.settings, "", resume=request_id)
+            self.assertEqual(request.call_args.args[1], "query")
+
+    def test_resume_cli_rejects_bad_ids_and_other_commands_without_requesting(self):
+        with patch.object(ctl, "control_request") as request:
+            for args in (("status", "--resume", "a" * 32), ("backup", "--resume", "../escape"),
+                         ("backup", "--resume", "a" * 31, "--dry-run")):
+                with self.subTest(args=args):
+                    self.assertEqual(self.command(*args), 1)
+            request.assert_not_called()
+
     def test_failed_archive_keeps_previous_backup_and_staged_snapshot(self):
         settings = replace(self.settings, ports=(free_port(),), timeout=5)
         settings.backup_dir.mkdir()
@@ -607,6 +704,13 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(len(stages), 1)
             self.assertTrue((stages[0] / "database.db").is_file())
             self.assertEqual(ctl.control_request(settings, "status").state, "completed")
+            request_id = stages[0].name.removeprefix("backup-")
+            with patch.object(ctl, "control_request", wraps=ctl.control_request) as request:
+                result = ctl.backup(settings, "retry-archive", resume=request_id)
+                request.assert_called_once_with(settings, "query", request_id, timeout=settings.backup_timeout)
+            self.assertTrue(result.is_file())
+            self.assertFalse(stages[0].exists())
+            self.assertEqual(previous.read_bytes(), b"previous backup")
         finally:
             ctl.stop(settings)
 

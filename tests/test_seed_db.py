@@ -841,6 +841,24 @@ class SeedServerTests(unittest.TestCase):
                 muckctl.stop(settings)
                 self.assertEqual(process.wait(timeout=5), 0)
 
+    def test_native_resume_archives_ready_snapshot_without_recheckpointing(self):
+        settings = self.control_instance("control-backup-resume")
+        process = self.native_process(settings)
+        request_id = "c" * 32
+        reply = muckctl.control_request(settings, "backup", request_id)
+        self.assertEqual((reply.state, reply.detail), ("completed", "snapshot-ready"))
+        checkpoint = settings.db_out.stat().st_mtime_ns
+        command = ["backup", "--config", str(settings.root / "muckctl.ini"), "--resume", request_id]
+        self.assertEqual(muckctl.main(command), 0)
+        self.assertEqual(settings.db_out.stat().st_mtime_ns, checkpoint)
+        archives = set(settings.backup_dir.glob(settings.root.name + "-*.tar.bz2"))
+        self.assertEqual(len(archives), 1)
+        self.assertFalse((settings.root / ("run/backup-" + request_id)).exists())
+        self.assertEqual(muckctl.main(command), 1)
+        self.assertEqual(set(settings.backup_dir.glob(settings.root.name + "-*.tar.bz2")), archives)
+        muckctl.stop(settings)
+        self.assertEqual(process.wait(timeout=5), 0)
+
     def test_native_shutdown_save_failure_does_not_restart(self):
         for failure in ("database", "macros", "parameters"):
             with self.subTest(failure=failure):

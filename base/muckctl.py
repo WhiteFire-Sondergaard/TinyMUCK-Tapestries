@@ -47,6 +47,7 @@ DEFAULTS = {
     "server_args": "",
     "backup_dir": "../backups",
     "timeout": "30",
+    "backup_timeout": "300",
 }
 
 
@@ -97,6 +98,7 @@ class Settings:
     timeout: float
     test: bool
     logs: tuple[LogPolicy, ...] = ()
+    backup_timeout: float = 300.0
 
 
 def parser() -> argparse.ArgumentParser:
@@ -108,10 +110,14 @@ def parser() -> argparse.ArgumentParser:
         result.add_argument("--" + name)
     result.add_argument("--ports", nargs="+", help="listener ports, e.g. 4201 s4202")
     result.add_argument("--server-arg", action="append", help="use --server-arg=-wizonly")
-    result.add_argument("--timeout", type=float)
+    result.add_argument("--timeout", type=float,
+                        help="wait limit in seconds; for backup, overridden by --backup-timeout")
+    result.add_argument("--backup-timeout", type=float, help="backup snapshot/resume wait limit in seconds")
     result.add_argument("--test", action="store_true", help="operate in an isolated test directory")
     result.add_argument("--dry-run", action="store_true", help="check/print the plan without database changes or launching")
     result.add_argument("--label", default="", help="optional backup filename label")
+    result.add_argument("--resume", metavar="REQUEST_ID",
+                        help="archive a confirmed ready backup snapshot without another checkpoint")
     result.add_argument("--log", action="append", dest="logs", help="select a configured log name for rotate-logs (repeatable)")
     result.add_argument("--force", action="store_true", help="rotate enabled selected logs even if not due; never bypass offline safety")
     return result
@@ -222,6 +228,11 @@ def settings(args: argparse.Namespace) -> tuple[Settings, Path]:
     timeout = float(values["timeout"])
     if not 0 < timeout <= 3600:
         raise ControlError("Timeout must be greater than zero and at most 3600 seconds")
+    backup_timeout = float(values["backup_timeout"])
+    if args.command == "backup" and args.timeout is not None and args.backup_timeout is None:
+        backup_timeout = timeout
+    if not 0 < backup_timeout <= 3600:
+        raise ControlError("Backup timeout must be greater than zero and at most 3600 seconds")
     paths = [local_path(root, values[key]) for key in ("db_in", "db_out", "db_old")]
     if len(set(paths)) != 3:
         raise ControlError("Input, output and old database paths must be distinct")
@@ -230,7 +241,8 @@ def settings(args: argparse.Namespace) -> tuple[Settings, Path]:
     if args.test and args.db_out is not None:
         raise ControlError("Test output is fixed at data/std-db.test; do not supply --db-out")
     result = Settings(root, (root / values["binary"]).resolve(), *paths, ports, server_args,
-                      (root / values["backup_dir"]).resolve(), timeout, args.test, logs)
+                      (root / values["backup_dir"]).resolve(), timeout, args.test, logs,
+                      backup_timeout=backup_timeout)
     return result, test_root
 
 
@@ -778,6 +790,7 @@ def snapshot(settings: Settings, destination: Path) -> Settings:
         "db_out": "data/std-db.test", "db_old": str(result.db_old.relative_to(destination)),
         "ports": " ".join(result.ports), "server_args": shlex.join(result.server_args),
         "backup_dir": str(result.backup_dir), "timeout": str(result.timeout),
+        "backup_timeout": str(result.backup_timeout),
     }
     for policy in result.logs:
         config["log:" + policy.name] = {
@@ -969,28 +982,46 @@ def verify_backup(path: Path, expected: dict[str, tuple[str, int, str]]) -> None
         raise ControlError("Backup is missing expected members")
 
 
-def backup(settings: Settings, label: str) -> Path:
+def backup(settings: Settings, label: str, resume: str | None = None) -> Path:
     if label and not re.fullmatch(r"[A-Za-z0-9_-]+", label):
         raise ControlError("Backup label may contain only letters, digits, underscores and hyphens")
+    if resume is not None and not re.fullmatch(r"[0-9a-f]{32}", resume):
+        raise ControlError("Backup request ID must be 32 lowercase hexadecimal characters")
     if any(settings.backup_dir.is_relative_to(settings.root / name) for name in ("data", "muf", "run")):
         raise ControlError("Backup directory cannot be inside data, muf or run")
     settings.backup_dir.mkdir(parents=True, exist_ok=True)
-    request_id = uuid.uuid4().hex
+    request_id = resume if resume is not None else uuid.uuid4().hex
     stage = None
     source = settings.root
-    print(f"Requesting backup snapshot: {request_id}")
+    if resume is not None:
+        print(f"Resuming backup archive from snapshot: {request_id}")
+    else:
+        print(f"Requesting backup snapshot: {request_id}")
     try:
-        reply = control_request(settings, "backup", request_id)
-    except ControlUnavailable:
+        reply = control_request(settings, "query" if resume is not None else "backup",
+                                request_id, timeout=settings.backup_timeout)
+    except ControlTimeout as error:
+        raise ControlTimeout(
+            f"{error} Once status confirms snapshot-ready, use backup --resume {request_id}; "
+            "no new checkpoint is needed.") from error
+    except ControlUnavailable as error:
+        if resume is not None:
+            raise ControlError(f"Cannot confirm backup snapshot {request_id}: control channel unavailable; "
+                               "no archive or new checkpoint requested") from error
         if running_pid(settings) is not None or log_users(settings)[0]:
             raise
         require_dump(settings.db_in)
     else:
-        if reply.state != "completed" or reply.detail != "snapshot-ready":
-            raise ControlError(f"Backup snapshot failed: {reply.detail}; request {request_id}. "
+        if reply.verb != "backup" or reply.state != "completed" or reply.detail != "snapshot-ready":
+            raise ControlError(f"Backup snapshot is not confirmed ready: "
+                               f"{reply.verb} {reply.state} {reply.detail}; request {request_id}. "
                                f"Inspect run/backup-{request_id} and server logs")
         stage = control_runtime(settings) / ("backup-" + request_id)
-        info = stage.lstat()
+        try:
+            info = stage.lstat()
+        except FileNotFoundError as error:
+            raise ControlError(f"Backup snapshot is missing (already archived or removed): {stage}; "
+                               "no new checkpoint requested") from error
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise ControlError(f"Unsafe backup staging directory: {stage}")
         source = stage / "files"
@@ -1277,13 +1308,19 @@ def main(argv: list[str] | None = None) -> int:
             raise ControlError("Supply a player name for password-reset or a request ID for control-status only")
         if args.command != "rotate-logs" and (args.logs is not None or args.force):
             raise ControlError("--log and --force are only supported by rotate-logs")
+        if args.resume is not None:
+            if args.command != "backup":
+                raise ControlError("--resume is only supported by backup")
+            if not re.fullmatch(r"[0-9a-f]{32}", args.resume):
+                raise ControlError("Backup request ID must be 32 lowercase hexadecimal characters")
         os.umask(0o077)
         live, test_root = settings(args)
         current = live
         if args.test and args.command != "start":
             test_args = parser().parse_args([args.command, "--config", str(test_root / "muckctl.ini")])
             current, _ = settings(test_args)
-            current = replace(current, timeout=live.timeout, backup_dir=live.backup_dir)
+            current = replace(current, timeout=live.timeout, backup_timeout=live.backup_timeout,
+                              backup_dir=live.backup_dir)
             if args.ports is not None:
                 current = replace(current, ports=live.ports)
             if args.server_arg is not None:
@@ -1295,6 +1332,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{args.command}: directory={test_root if args.test else current.root}, "
                   f"input={plan_input}, output={plan_output}, "
                   f"ports={' '.join(current.ports)}")
+            if args.command == "backup":
+                print(f"snapshot wait={current.backup_timeout:g}s, resume={args.resume or 'new snapshot'}")
             return 0
         if args.test and args.command == "start":
             with locked(live.root):
@@ -1330,7 +1369,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.command in ("start", "restart"):
                 start(current)
             if args.command == "backup":
-                backup(current, args.label)
+                backup(current, args.label, resume=args.resume)
         return 0
     except (ControlError, OSError, ValueError, configparser.Error, tarfile.TarError) as error:
         print(f"muckctl: {error}", file=sys.stderr)
