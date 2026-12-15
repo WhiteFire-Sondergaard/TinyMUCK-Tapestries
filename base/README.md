@@ -116,7 +116,8 @@ instance. Output contains:
 - `data/std-db.db`: a full, uncompressed Foxen5 database.
 - `muf/<dbref>.m` and `muf/macros`: remapped sources and selected global macros.
 - `data/parmfile.cfg`: the complete effective tuning table.
-- The bundled player-facing text files.
+- The bundled player-facing text files and default `data/mssp.txt`; customize
+  the latter for your MUCK's MSSP information.
 - An empty `logs/` directory and credential-free `seed-report.json`.
 
 No binary is launched or copied. Install `netmuck` and `resolver` into the

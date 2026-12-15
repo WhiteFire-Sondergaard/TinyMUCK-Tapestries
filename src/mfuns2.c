@@ -584,7 +584,7 @@ mfn_with(MFUNARGS)
     for (cnt = 2; cnt < argc; cnt++) {
         ptr = MesgParse(argv[cnt], argv[cnt]);
         if (!ptr) {
-            sprintf(buf, "%s %cWITH%c (arg %d)", get_mvar("how"),
+            snprintf(buf, BUFFER_LEN, "%.512s %cWITH%c (arg %d)", get_mvar("how"),
                 MFUN_LEADCHAR, MFUN_ARGEND, cnt);
             notify(player, buf);
             return NULL;
@@ -776,6 +776,7 @@ mfn_filter(MFUNARGS)
     char* sepbuf = argv[4];
     int seplen, v;
 
+    // Eval the first argument to get the variable name
     ptr = MesgParse(argv[0], argv[0]);
     CHECKRETURN(ptr, "FILTER", "arg 1");
     *tmp = 0; // Uninitialized tmp FTL
@@ -787,9 +788,11 @@ mfn_filter(MFUNARGS)
         ABORT_MPI("FILTER", "Too many variables already defined.");
     }
 
+    // Eval the second argument to get the list to filter
     dptr = MesgParse(argv[1], argv[1]);
     CHECKRETURN(dptr, "FILTER", "arg 2");
     if (argc > 3) {
+        // Eval the fourth argument to get the input separator string
         ptr = MesgParse(sepin, sepin);
         CHECKRETURN(ptr, "FILTER", "arg 4");
         if (!*ptr) {
@@ -799,29 +802,48 @@ mfn_filter(MFUNARGS)
         strcpy(sepin, "\r");
     }
     if (argc > 4) {
+        // Eval the fifth argument to get the output separator string
         ptr = MesgParse(sepbuf, sepbuf);
         CHECKRETURN(ptr, "FILTER", "arg 5");
     } else {
+        // Default to the input separator
         strcpy(sepbuf, sepin);
     }
     seplen = strlen(sepin);
     *buf = '\0';
     ptr = dptr;
+    // Iterate over each segment in the input list and apply the filter.
     while (*ptr) {
+        // ptr => start of the current segment
         for (ptr2 = ptr; *ptr2 && strncmp(ptr2, sepin, seplen); ptr2++)
             ;
+        // ptr2 => start of separator, or null terminator at end of string
         if (*ptr2) {
+            // If we found a separator, null-terminate the current segment.
             *ptr2 = '\0';
+            // And move ptr2 past the separator.
             ptr2 += seplen;
         }
+        // tmp is the storage backing the variable passed to the filter
+        // expression, so copying the segment here sets the variable the
+        // expression reads.
         strcpy(tmp, ptr);
+        // Eval the filter expression with the current segment in tmp.
         dptr = MesgParse(argv[2], buf2);
         CHECKRETURN(dptr, "FILTER", "arg 3");
         if (truestr(buf2)) {
+            // Current segment passed the filter, include it in the output.
+
+            // Append the separator if this is not the first item.
             if (*buf) {
-                strcat(buf, sepbuf);
+                if (!buf_append(buf, sepbuf, BUFFER_LEN)) {
+                    ABORT_MPI("FILTER", "Max string length exceeded.");
+                }
             }
-            strcat(buf, ptr);
+            // Then append the item.
+            if (!buf_append(buf, ptr, BUFFER_LEN)) {
+                ABORT_MPI("FILTER", "Max string length exceeded.");
+            }
         }
         ptr = ptr2;
         if (!(--iter_limit)) {
@@ -1454,8 +1476,7 @@ mfn_muf(MFUNARGS)
 
     strcpy(match_args, argv[1]);
     ptr = get_mvar("how");
-    strcpy(match_cmdname, ptr);
-    strcat(match_cmdname, "(MPI)");
+    snprintf(match_cmdname, sizeof(match_cmdname), "%.512s(MPI)", ptr);
     rv = interp(player, DBFETCH(player)->location,
         obj, perms, PREEMPT, STD_HARDUID, 1);
 
@@ -1717,6 +1738,7 @@ mfn_commas(MFUNARGS)
     }
 
     if (argc > 1) {
+        // A final separator is provided as the second argument
         ptr = MesgParse(argv[1], argv[1]);
         CHECKRETURN(ptr, "COMMAS", "arg 2");
     } else {
@@ -1724,6 +1746,7 @@ mfn_commas(MFUNARGS)
     }
 
     if (argc > 2) {
+        // A variable and expression are provided to map items
         ptr = MesgParse(argv[2], buf2);
         CHECKRETURN(ptr, "COMMAS", "arg 3");
         *tmp = 0; // Uninitialized tmp FTL
@@ -1737,27 +1760,30 @@ mfn_commas(MFUNARGS)
     }
 
     *buf = '\0';
+    // Iterate over each item in the input list
     for (i = 1; i <= count; i++) {
         ptr = getlitem(buf2, argv[0], "\r", i);
         if (argc > 2) {
+            // Map the current item using the provided variable and expression
             strcpy(tmp, ptr);
             ptr = MesgParse(argv[3], buf2);
             CHECKRETURN(ptr, "COMMAS", "arg 3");
         }
-        strcat(buf, ptr);
-        switch (count - i) {
-        case 0:
-            if (argc > 2) {
-                free_top_mvar();
-            }
-            return buf;
+
+        // Append the current item to the buffer
+        if (!buf_append(buf, ptr, BUFFER_LEN)) {
+            ABORT_MPI("COMMAS", "Max string length exceeded.");
+        }
+
+        if (i == count) {
+            // No items remaining. Break here so we don't append a separator.
             break;
-        case 1:
-            strcat(buf, argv[1]);
-            break;
-        default:
-            strcat(buf, ", ");
-            break;
+        }
+
+        // Use the final separator before the last item, otherwise ", "
+        const char* sep = (i == count - 1) ? argv[1] : ", ";
+        if (!buf_append(buf, sep, BUFFER_LEN)) {
+            ABORT_MPI("COMMAS", "Max string length exceeded.");
         }
     }
     if (argc > 2) {

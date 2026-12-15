@@ -9,6 +9,8 @@ resolver
 topwords
 *.swp
 mssp.txt
+!/base/data/mssp.txt
+src/test/e2e/build-asan/
 
 # Private runtime databases, reset backups, and credential sidecars.
 /base/data/std-db.*

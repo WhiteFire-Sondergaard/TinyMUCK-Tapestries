@@ -693,6 +693,7 @@ const char* unmangle(dbref player, const char* s);
 void init_crypt(void);
 const char* strencrypt(const char* data, const char* key);
 const char* strdecrypt(const char* data, const char* key);
+int buf_append(char* buf, const char* str, const size_t buf_size);
 /* timequeue.c */
 int control_process(dbref player, int count);
 int add_event(int event_typ, int subtyp, int dtime, dbref player, dbref loc, dbref trig, dbref program, struct frame* fr, const char* strdata, const char* strcmd, const char* str3);

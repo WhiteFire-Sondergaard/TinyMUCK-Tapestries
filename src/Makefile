@@ -74,12 +74,10 @@ RM= -rm -f
 SRC_PREFIX=
 MKDEPEND= makedepend
 MAKE= make
-LINT= lint
 MKTAGS= ctags
 # for RCS only
 GET= co
 CLEAN= rcsclean
-LINTFLAGS= -I${INCLUDE}
 
 ##########################################################################
 #            You should not have to change anything below here           #
@@ -162,10 +160,6 @@ saber_obj: ${CSRC} interface.o
 tags: ${CSRC} ${MSRC}
 	${MKTAGS} ${CSRC} interface.c ../include/*.h
 
-lint: ${CSRC} ${MSRC}
-	${RM} netmuck.lint
-	${LINT} ${LINTFLAGS} ${CSRC} ${MSRC} > netmuck.lint
-
 ${SRC}:
 	${GET} $@
 
@@ -182,12 +176,70 @@ depend:
 prototype:
 	cproto -DNOPROTO -I ../include/ -o ../include/proto.h ${PROTSRC} interface.c version.c
 
+# Reformat source files
+.PHONY: fmt format lint
+
+format fmt:
+	git ls-files -z ':/*.c' ':/*.h' | xargs -0 -r clang-format-22 -i --style=file
+	black .
+
+lint:
+	flake8 .
+
+########################################################
+# Tests.
+#
+
+.PHONY: test test-unit test-e2e test-e2e-asan netmuck-asan
+
+test: test-unit test-e2e-asan
+
+# Unit tests (cmocka; needs libcmocka-dev:i386). Each test binary links one
+# source file under test plus test/unit/stubs.c, built with ASan/UBSan.
+UNIT_DIR=test/unit
+UNIT_CFLAGS= -m32 -std=gnu17 -g -O1 -Wall ${DEFS} -I${INCLUDE} \
+	-Wno-error=implicit-function-declaration \
+	-fsanitize=address,undefined -fno-sanitize-recover=all \
+	-fno-omit-frame-pointer
+UNIT_COMMON= ${UNIT_DIR}/stubs.c ${UNIT_DIR}/unit.h $(wildcard ${INCLUDE}/*.h)
+UNIT_TESTS= ${UNIT_DIR}/test_stringutil
+
+${UNIT_DIR}/test_stringutil: ${UNIT_DIR}/test_stringutil.c stringutil.c ${UNIT_COMMON}
+	${CC} ${UNIT_CFLAGS} -o $@ ${UNIT_DIR}/test_stringutil.c stringutil.c \
+		${UNIT_DIR}/stubs.c -lcmocka
+
+test-unit: ${UNIT_TESTS}
+	@set -e; for t in ${UNIT_TESTS}; do ./$$t; done
+
+test-e2e: netmuck resolver
+	cd test/e2e && python3 -m unittest discover
+
+# e2e with AddressSanitizer. We will build in a separate directory to avoid
+# mixing ASan and normal objects.
+E2E_ASAN_DIR=test/e2e/build-asan
+
+# Make a copy of the sources into the ASan build directory.
+# Preserve timestamps so only modified files get recompiled.
+netmuck-asan:
+	mkdir -p ${E2E_ASAN_DIR}
+	cp -p *.c Makefile mkversion.sh ${E2E_ASAN_DIR}/
+	$(MAKE) -C ${E2E_ASAN_DIR} ROOT=$(CURDIR)/.. \
+		OPTIM="-O1 -g -fsanitize=address -fno-omit-frame-pointer" \
+		LDFLAGS="-m32 -fsanitize=address" netmuck
+
+test-e2e-asan: netmuck-asan resolver
+	cd test/e2e && \
+		NETMUCK=$(CURDIR)/${E2E_ASAN_DIR}/netmuck \
+		python3 -m unittest discover
+
 ########################################################
 # Cleanup stuff.
 #
 
 clean:
 	${RM} ${OBJ} core version.o ${LOBJ} ${SOBJ} resolver.o
+	${RM} -r ${E2E_ASAN_DIR}
+	${RM} ${UNIT_TESTS}
 
 cleaner: clean
 	${RM} ${TARGETS}

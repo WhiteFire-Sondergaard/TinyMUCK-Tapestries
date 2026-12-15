@@ -388,6 +388,23 @@ char* stripspaces(char* buf, char* in)
     return buf;
 }
 
+/*
+ * Replace every occurrence of oldstr in str with newstr, writing the result
+ * into buf.
+ *
+ * Matching is literal and case sensitive. Matches are taken left to right and
+ * do not overlap, and replacement text is not scanned again. If oldstr is
+ * empty, str is copied unchanged.
+ *
+ * The output will be truncated to fit in buf, including a terminating NUL.
+ *
+ * @param str The null-terminated string to search.
+ * @param oldstr The text to find.
+ * @param newstr The text to put in its place.
+ * @param buf The output buffer.
+ * @param maxlen The total size of buf.
+ * @return buf.
+ */
 char* string_substitute(const char* str, const char* oldstr, const char* newstr, char* buf, int maxlen)
 {
     const char* ptr = str;
@@ -395,17 +412,16 @@ char* string_substitute(const char* str, const char* oldstr, const char* newstr,
     const char* ptr3;
     int len = strlen(oldstr);
 
-    if (len == 0) {
-        strcpy(buf, str);
-        return buf;
-    }
-    while (*ptr) {
-        if (!strncmp(ptr, oldstr, len)) {
-            for (ptr3 = newstr; ((ptr2 - buf) < (maxlen - 2)) && *ptr3;) {
+    while (*ptr && (ptr2 - buf < maxlen - 1)) {
+        // Check if oldstr is not empty, and current position matches oldstr
+        if (len && !strncmp(ptr, oldstr, len)) {
+            // Matched oldstr, copy newstr into buf, truncate if full
+            for (ptr3 = newstr; ((ptr2 - buf) < (maxlen - 1)) && *ptr3;) {
                 *(ptr2++) = *(ptr3++);
             }
             ptr += len;
         } else {
+            // Did not match oldstr, copy the current character from str to buf
             *(ptr2++) = *(ptr++);
         }
     }
@@ -1058,7 +1074,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                         s--;
                         if (++mesg_instr_cnt > tp_mpi_max_commands) {
                             char* zptr = get_mvar("how");
-                            sprintf(dbuf, "%s %c%s%c: Instruction limit exceeded.",
+                            snprintf(dbuf, sizeof(dbuf), "%.512s %c%s%c: Instruction limit exceeded.",
                                 zptr, MFUN_LEADCHAR,
                                 (varflag ? cmdbuf : mfun_list[s].name),
                                 MFUN_ARGEND);
@@ -1084,7 +1100,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                             }
                             if (argc == -1) {
                                 char* zptr = get_mvar("how");
-                                sprintf(ebuf, "%s %c%s%c: End brace not found.",
+                                snprintf(ebuf, sizeof(ebuf), "%.512s %c%s%c: End brace not found.",
                                     zptr, MFUN_LEADCHAR, cmdbuf,
                                     MFUN_ARGEND);
                                 notify_nolisten(player, ebuf, 1);
@@ -1098,7 +1114,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                             zptr = get_mvar(cmdbuf + 1);
                             if (!zptr) {
                                 zptr = get_mvar("how");
-                                sprintf(ebuf, "%s %c%s%c: Unrecognized variable.",
+                                snprintf(ebuf, sizeof(ebuf), "%.512s %c%s%c: Unrecognized variable.",
                                     zptr, MFUN_LEADCHAR, cmdbuf, MFUN_ARGEND);
                                 notify_nolisten(player, ebuf, 1);
                                 return NULL;
@@ -1107,7 +1123,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                         }
                         if (mesgtyp & MPI_ISDEBUG) {
                             char* zptr = get_mvar("how");
-                            sprintf(dbuf, "%s %*s%c%s%c", zptr,
+                            snprintf(dbuf, sizeof(dbuf), "%.512s %*s%c%s%c", zptr,
                                 (mesg_rec_cnt * 2 - 4), "", MFUN_LEADCHAR,
                                 (varflag ? cmdbuf : mfun_list[s].name),
                                 MFUN_ARGSTART);
@@ -1143,7 +1159,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                                 ptr = MesgParse(argv[i], argv[i]);
                                 if (!ptr) {
                                     char* zptr = get_mvar("how");
-                                    sprintf(dbuf, "%s %c%s%c (arg %d)", zptr,
+                                    snprintf(dbuf, sizeof(dbuf), "%.512s %c%s%c (arg %d)", zptr,
                                         MFUN_LEADCHAR,
                                         (varflag ? cmdbuf : mfun_list[s].name),
                                         MFUN_ARGEND, i + 1);
@@ -1154,7 +1170,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                         }
                         if (mesgtyp & MPI_ISDEBUG) {
                             char* zptr = get_mvar("how");
-                            sprintf(dbuf, "%.512s %*s%c%.512s%c", zptr,
+                            snprintf(dbuf, sizeof(dbuf), "%.512s %*s%c%.512s%c", zptr,
                                 (mesg_rec_cnt * 2 - 4), "", MFUN_LEADCHAR,
                                 (varflag ? cmdbuf : mfun_list[s].name),
                                 MFUN_ARGSTART);
@@ -1180,7 +1196,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                         }
                         if (argc < mfun_list[s].minargs) {
                             char* zptr = get_mvar("how");
-                            sprintf(ebuf, "%s %c%s%c: Too few arguments",
+                            snprintf(ebuf, sizeof(ebuf), "%.512s %c%s%c: Too few arguments",
                                 zptr, MFUN_LEADCHAR,
                                 (varflag ? cmdbuf : mfun_list[s].name),
                                 MFUN_ARGEND);
@@ -1188,7 +1204,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                             return NULL;
                         } else if (mfun_list[s].maxargs > 0 && argc > mfun_list[s].maxargs) {
                             char* zptr = get_mvar("how");
-                            sprintf(ebuf, "%s %c%s%c: Too many arguments",
+                            snprintf(ebuf, sizeof(ebuf), "%.512s %c%s%c: Too many arguments",
                                 zptr, MFUN_LEADCHAR,
                                 (varflag ? cmdbuf : mfun_list[s].name),
                                 MFUN_ARGEND);
@@ -1205,7 +1221,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                                 dptr = MesgParse(ptr, buf);
                                 if (!dptr) {
                                     char* zptr = get_mvar("how");
-                                    sprintf(ebuf, "%s %c%s%c (returned string)",
+                                    snprintf(ebuf, sizeof(ebuf), "%.512s %c%s%c (returned string)",
                                         zptr, MFUN_LEADCHAR,
                                         (varflag ? cmdbuf : mfun_list[s].name),
                                         MFUN_ARGEND);
@@ -1230,7 +1246,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                                 MFUN_ARGSEP, MFUN_ARGEND, MFUN_LITCHAR, 9);
                             if (argc == -1) {
                                 char* zptr = get_mvar("how");
-                                sprintf(ebuf, "%s %c%s%c: End brace not found.",
+                                snprintf(ebuf, sizeof(ebuf), "%.512s %c%s%c: End brace not found.",
                                     zptr, MFUN_LEADCHAR, cmdbuf,
                                     MFUN_ARGEND);
                                 notify_nolisten(player, ebuf, 1);
@@ -1244,7 +1260,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                     } else {
                         /* unknown function */
                         char* zptr = get_mvar("how");
-                        sprintf(ebuf, "%s %c%s%c: Unrecognized function.",
+                        snprintf(ebuf, sizeof(ebuf), "%.512s %c%s%c: Unrecognized function.",
                             zptr, MFUN_LEADCHAR, cmdbuf, MFUN_ARGEND);
                         notify_nolisten(player, ebuf, 1);
                         return NULL;
@@ -1269,7 +1285,7 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
     outbuf[q] = '\0';
     if ((mesgtyp & MPI_ISDEBUG) && showtextflag) {
         char* zptr = get_mvar("how");
-        sprintf(dbuf, "%s %*s\"%.512s\"", zptr, (mesg_rec_cnt * 2 - 4), "",
+        snprintf(dbuf, sizeof(dbuf), "%.512s %*s\"%.512s\"", zptr, (mesg_rec_cnt * 2 - 4), "",
             cr2slash(buf2, outbuf));
         notify_nolisten(player, dbuf, 1);
     }
