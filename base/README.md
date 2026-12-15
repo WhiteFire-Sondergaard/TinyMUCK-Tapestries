@@ -9,7 +9,13 @@ This directory is the starting layout for a MUCK instance:
 
 ## Seed database description
 
-[seed.example.yaml](seed.example.yaml) is the supported **minimal seed**.
+Two standalone seed descriptions are available:
+
+| Seed | Objects | Programs | Global macros | Purpose |
+| --- | ---: | ---: | ---: | --- |
+| [seed.example.yaml](seed.example.yaml) | 17 | 10 | 3 | Minimal new system. |
+| [seed.extended.yaml](seed.extended.yaml) | 41 | 33 | 46 | MUF development and testing with the full collected library set. |
+
 [SEED_FORMAT.md](SEED_FORMAT.md) documents object identities, typed properties,
 MUF sources, macros, scoped registration names, and dbref remapping. V1 creates
 fresh testing/new-system seeds; any later export is for sharing an extended
@@ -19,8 +25,44 @@ The example starts in Start, provides `out` to a main gathering area, and
 includes `lsedit` with its six required libraries, two macro helpers, and a global
 `@register` command. Their definition properties and flags are incorporated from
 the [curated metadata](muf_library/library-metadata.yaml). This seventeen-object
-seed will remain available when a separate, larger developer/testing seed is
-added later; collecting a library does not automatically install it.
+minimal seed remains independent and unchanged by the extended seed.
+
+### Extended library seed
+
+[seed.extended.yaml](seed.extended.yaml) includes all 21 distinct registered library
+programs, all ten macro helpers, and both starter command programs from the
+catalog. It preserves their properties, program flags, mucker levels, global
+registrations (including the two aliases for `lib-wfcommand-1.3.0`), and inherited
+owner definitions. All 46 retained global macros are included, with their owners
+deliberately reassigned to the seed administrator rather than importing
+production players.
+
+```sh
+python3 base/seed_db.py base/seed.extended.yaml --check
+python3 base/seed_db.py base/seed.extended.yaml --output /srv/muck/developer-instance
+```
+
+The same credential options and offline password recovery apply to both seeds.
+Only `#0` through `#3` are pinned; other assigned numbers differ between seeds.
+Use registrations, symbolic IDs and the generated report, not numbers from the
+minimal seed.
+
+The guild program's original `#111113` reference is remapped to a fresh, empty,
+administrator-owned **Guild Data** thing carried by the administrator. It
+imports no production guild definitions, memberships, player references or
+other state. Application data can be initialized on the new system.
+
+This is a developer library environment, not a reconstruction of every
+production command. The only installed exits remain `out`, `lsedit` and
+`@register`; the additional command/library programs are registered for MUF use,
+without guessing new command aliases. Captured privileges such as WIZARD and
+SETUID are preserved, not assigned uniformly; review them before public use.
+
+The extended seed needs no further production captures for generation or
+compilation. Its two embedded-dbref diagnostics concern `#0` strings in
+`@register`, intentionally unchanged because the global environment stays at
+`#0`. Static analysis cannot prove arbitrary dynamic calls or application
+configuration.
 
 ### Generating a fresh instance
 
@@ -76,9 +118,11 @@ python3 base/muckctl.py password-reset SeedWizard --game-dir /srv/muck/throwaway
 The generator validates schema, topology, dependencies and backend values.
 All non-credential file contents are reproducible; only structurally identified
 player password records are excluded. The isolated integration test loads and
-sanity-checks the actual database, compiles all ten programs, takes `out`, creates
-a registration, and edits/saves a list using `lsedit`. Generation itself does not
-promise compilation or functional correctness of arbitrary additional programs.
+sanity-checks both actual databases, compiles all ten minimal and all 33 extended
+programs, takes `out`, creates a registration, and edits/saves a list using
+`lsedit`. It also executes extended player-matching and leading-space helpers.
+Generation itself does not promise compilation or functional correctness of
+arbitrary additional programs.
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_seed_db test_muckctl
@@ -254,7 +298,5 @@ python3 -m unittest discover -s tests -p 'test_muckctl.py'
   coordination with the server's existing in-game restart behavior.
 - [ ] Log file rotation: rotation/retention for server logs, accounting for
   open file descriptors so the server continues logging correctly.
-- [ ] Add a separate extended seed containing the collected libraries for MUF
-  development/testing, while preserving the minimal seed.
 - [ ] Consider later export of selected objects/dependencies as a shareable
   extended seed; full-system backup/import is outside v1.

@@ -6,8 +6,10 @@ V1 describes input to [seed_db.py](seed_db.py), which builds **fresh databases f
 testing or new systems**. [Usage and verification](README.md#generating-a-fresh-instance)
 are documented alongside the controller.
 [seed.example.yaml](seed.example.yaml) is the supported seventeen-object minimal
-seed, not a manifest of all the collected libraries. It will remain available
-separately from a future extended developer/testing seed.
+seed. [seed.extended.yaml](seed.extended.yaml) is the separate 41-object
+developer/testing seed, including all 33 collected programs, all 46 retained
+macros, and a fresh guild-data store. Both use this same format without
+includes or inheritance; the minimal seed remains independently supported.
 
 An eventual export would help share an extended seed, not back up a live system
 or promise full export/import fidelity. That functionality is not required in
@@ -279,10 +281,15 @@ are preferred; the builder writes the resolved text to `muf/<assigned-dbref>.m`.
 MUF bytecode is runtime state, not stored in this description.
 
 Global macros have a required `owner` player reference and single-line
-`definition`. They are emitted in macro-name order to the server's three-line
-name/definition/implementor format. The example deliberately selects `compress`
+`definition`. Names are nonempty lowercase printable ASCII without whitespace;
+legacy punctuation such as `?`, `!`, and a leading `.` is preserved. The compiler
+adds its own leading dot when invoking a macro, so a stored name `.null?` is
+invoked as `..null?`.
+Macros are emitted in macro-name order to the server's three-line
+name/definition/implementor format. The minimal seed deliberately selects `compress`
 and the `split`/`tell` macros needed by `lsedit`, instead of importing the whole
-legacy macro file with owners outside the example seed.
+legacy macro file with its production owners. The extended seed includes all
+retained definitions and explicitly reassigns every macro to the administrator.
 
 ### Legacy reference remapping
 
@@ -309,7 +316,9 @@ regex replacement across arbitrary text:
 Some dependencies are dynamic and cannot be proven by token inspection.
 Report that limit; successful generation is not a claim that every MUF program
 compiles or works. The retained [macro collection](muf_library/macros) still
-requires owner and program reference remapping before use in a fresh seed.
+requires owner and program reference remapping before direct use in a fresh
+seed; the extended YAML supplies those owners and the generator remaps its
+definitions.
 The static scan examines conditional branches and definition bodies without
 executing the preprocessor. An unavailable dependency in an unused branch must
 be removed or curated explicitly; no missing-object placeholders are generated.

@@ -1,0 +1,2644 @@
+# Extended developer/testing seed. The minimal seed remains seed.example.yaml.
+# Guild Data is intentionally fresh and empty; production guild state is not imported.
+version: 1
+database:
+  format: foxen5
+  epoch: 0
+tuning:
+  player_start:
+    type: ref
+    value: {ref: start_room}
+objects:
+  global:
+    dbref: 0
+    source_dbref: 0
+    type: room
+    name: Global Environment
+    owner: {ref: admin}
+    location: {special: nothing}
+    contents:
+    - {ref: start_room}
+    - {ref: gathering_area}
+    exits:
+    - {ref: exit_lsedit}
+    - {ref: exit_register}
+    properties:
+      /_defs/__muck:
+        type: string
+        value: Tapestries
+      /_defs/gettimestamp:
+        type: string
+        value: timestamps
+  admin:
+    dbref: 1
+    source_dbref: 1
+    type: player
+    name: SeedWizard
+    owner: {ref: admin}
+    location: {ref: start_room}
+    home: {ref: start_room}
+    flags: [wizard]
+    mucker_level: 3
+    pennies: 0
+    contents:
+    - {ref: cmd_flag_1_0_0b1}
+    - {ref: cmd_guild}
+    - {ref: cmd_lsedit}
+    - {ref: cmd_register}
+    - {ref: cmd_zoneadmin}
+    - {ref: guild_data}
+    - {ref: lib_cases}
+    - {ref: lib_command}
+    - {ref: lib_edit}
+    - {ref: lib_editor}
+    - {ref: lib_index}
+    - {ref: lib_kesuseful}
+    - {ref: lib_lmgr}
+    - {ref: lib_look}
+    - {ref: lib_match}
+    - {ref: lib_mesg}
+    - {ref: lib_mesgbox}
+    - {ref: lib_mpi}
+    - {ref: lib_props}
+    - {ref: lib_reflist}
+    - {ref: lib_stackrng}
+    - {ref: lib_strings}
+    - {ref: lib_wfcommand_1_3_0}
+    - {ref: lib_wfcommand_1_4_0}
+    - {ref: macro_compress}
+    - {ref: macro_envprop}
+    - {ref: macro_gen_eval_print}
+    - {ref: macro_pmatch}
+    - {ref: macro_sls}
+    - {ref: macro_split}
+    - {ref: macro_sqfuncs}
+    - {ref: macro_sts}
+    - {ref: macro_unparseobj}
+    - {ref: macro_wizmatch}
+    properties:
+      /_defs/.tellme:
+        type: string
+        value: me @ swap notify
+  start_room:
+    dbref: 2
+    type: room
+    name: Start
+    owner: {ref: admin}
+    location: {ref: global}
+    flags: [abode, link_ok]
+    contents:
+    - {ref: admin}
+    exits:
+    - {ref: exit_out}
+    registrations:
+    - name: start
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: Welcome to Start. Step out to reach the main gathering area.
+      /seed/version:
+        type: integer
+        value: 1
+  gathering_area:
+    dbref: 3
+    type: room
+    name: Main Gathering Area
+    owner: {ref: admin}
+    location: {ref: global}
+    flags: [abode, link_ok]
+    registrations:
+    - name: main
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: The main gathering area of the new system.
+  exit_out:
+    type: exit
+    name: out
+    owner: {ref: admin}
+    location: {ref: start_room}
+    destinations:
+    - {ref: gathering_area}
+  exit_lsedit:
+    source_dbref: 944
+    type: exit
+    name: lsedit;lsedi;lsed;lse
+    owner: {ref: admin}
+    location: {ref: global}
+    destinations:
+    - {ref: cmd_lsedit}
+  exit_register:
+    source_dbref: 962
+    type: exit
+    name: '@register;@registe;@regist;@regis;@regi;@reg'
+    owner: {ref: admin}
+    location: {ref: global}
+    destinations:
+    - {ref: cmd_register}
+    properties:
+      /_/lok:
+        type: lock
+        value:
+          not:
+            property:
+              path: /@guest?
+              value: 'yes'
+      /_/fl:
+        type: string
+        value: I'm sorry, the guest characters can not use this command.
+  cmd_register:
+    source_dbref: 963
+    type: program
+    name: cmd-@register
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [wizard]
+    mucker_level: 2
+    source:
+      file: muf_library/cmd-@register.muf
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called cmd-@register
+  cmd_lsedit:
+    source_dbref: 943
+    type: program
+    name: cmd-lsedit.muf
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [wizard, link_ok]
+    mucker_level: 2
+    source:
+      file: muf_library/cmd-lsedit.muf
+    registrations:
+    - name: cmd/lsedit
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called cmd-lsedit
+      /_version:
+        type: string
+        value: '1.4'
+  lib_cases:
+    source_dbref: 15157
+    type: program
+    name: lib-cases
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: []
+    mucker_level: 3
+    source:
+      file: muf_library/lib-cases.muf
+    registrations:
+    - name: lib/case
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-cases
+      /_defs/case:
+        type: string
+        value: begin dup
+      /_defs/default:
+        type: string
+        value: pop 1 if
+      /_defs/end:
+        type: string
+        value: break then dup
+      /_defs/endcase:
+        type: string
+        value: pop pop 1 until
+      /_defs/when:
+        type: string
+        value: if pop
+  lib_edit:
+    source_dbref: 15158
+    type: program
+    name: lib-edit
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-edit.muf
+    registrations:
+    - name: lib/edit
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-edit
+      /_defs/EDITcenter:
+        type: string
+        value: '"$lib/edit" match "EDITcenter" call'
+      /_defs/EDITcopy:
+        type: string
+        value: '"$lib/edit" match "EDITcopy" call'
+      /_defs/EDITdisplay:
+        type: string
+        value: '"$lib/edit" match "EDITdisplay" call'
+      /_defs/EDITfmt_rng:
+        type: string
+        value: '"$lib/edit" match "EDITfmt_rng" call'
+      /_defs/EDITformat:
+        type: string
+        value: '"$lib/edit" match "EDITformat" call'
+      /_defs/EDITindent:
+        type: string
+        value: '"$lib/edit" match "EDITindent" call'
+      /_defs/EDITjoin:
+        type: string
+        value: '"$lib/edit" match "EDITjoin" call'
+      /_defs/EDITjoin_rng:
+        type: string
+        value: '"$lib/edit" match "EDITjoin_rng" call'
+      /_defs/EDITleft:
+        type: string
+        value: '"$lib/edit" match "EDITleft" call'
+      /_defs/EDITlist:
+        type: string
+        value: '"$lib/edit" match "EDITlist" call'
+      /_defs/EDITmove:
+        type: string
+        value: '"$lib/edit" match "EDITmove" call'
+      /_defs/EDITreplace:
+        type: string
+        value: '"$lib/edit" match "EDITreplace" call'
+      /_defs/EDITright:
+        type: string
+        value: '"$lib/edit" match "EDITright" call'
+      /_defs/EDITsearch:
+        type: string
+        value: '"$lib/edit" match "EDITsearch" call'
+      /_defs/EDITshuffle:
+        type: string
+        value: '"$lib/edit" match "EDITshuffle" call'
+      /_defs/EDITsort:
+        type: string
+        value: '"$lib/edit" match "EDITsort" call'
+      /_defs/EDITsplit:
+        type: string
+        value: '"$lib/edit" match "EDITsplit" call'
+      /_docs:
+        type: string
+        value: '@list $lib/edit=1-80'
+  lib_editor:
+    source_dbref: 15159
+    type: program
+    name: lib-editor
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-editor.muf
+    registrations:
+    - name: lib/editor
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-editor
+      /_defs/editor:
+        type: string
+        value: '"$lib/editor" match "editor" call'
+      /_defs/editorheader:
+        type: string
+        value: '"$lib/editor" match "editorheader" call'
+      /_defs/editorloop:
+        type: string
+        value: '"$lib/editor" match "editorloop" call'
+      /_defs/editorparse:
+        type: string
+        value: '"$lib/editor" match "editorparse" call'
+      /_docs:
+        type: string
+        value: '@list $lib/editor=1-50'
+  lib_lmgr:
+    source_dbref: 15161
+    type: program
+    name: lib-lmgr
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [wizard, setuid, link_ok, bound, harduid]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-lmgr.muf
+    registrations:
+    - name: lib/lmgr
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-lmgr
+      /_defs/.lmgr-clearelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-clearelem" call'
+      /_defs/.lmgr-clearrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-clearrange" call'
+      /_defs/.lmgr-deletelist:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-deletelist" call'
+      /_defs/.lmgr-deleterange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-deleterange" call'
+      /_defs/.lmgr-extractrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-extractrange" call'
+      /_defs/.lmgr-fullrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-fullrange" call'
+      /_defs/.lmgr-getbrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getbrange" call'
+      /_defs/.lmgr-getcount:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getcount" call'
+      /_defs/.lmgr-getelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getelem" call'
+      /_defs/.lmgr-getlist:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getlist" call'
+      /_defs/.lmgr-getrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getrange" call'
+      /_defs/.lmgr-insertrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-insertrange" call'
+      /_defs/.lmgr-moverange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-moverange" call'
+      /_defs/.lmgr-putbrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putbrange" call'
+      /_defs/.lmgr-putelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putelem" call'
+      /_defs/.lmgr-putrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putrange" call'
+      /_defs/.lmgr-setcount:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-setcount" call'
+      /_defs/lmgr-clearelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-clearelem" call'
+      /_defs/lmgr-clearrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-clearrange" call'
+      /_defs/lmgr-deletelist:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-deletelist" call'
+      /_defs/lmgr-deleterange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-deleterange" call'
+      /_defs/lmgr-extractrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-extractrange" call'
+      /_defs/lmgr-fullrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-fullrange" call'
+      /_defs/lmgr-getbrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getbrange" call'
+      /_defs/lmgr-getcount:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getcount" call'
+      /_defs/lmgr-getelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getelem" call'
+      /_defs/lmgr-getlist:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getlist" call'
+      /_defs/lmgr-getrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getrange" call'
+      /_defs/lmgr-insertrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-insertrange" call'
+      /_defs/lmgr-moverange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-moverange" call'
+      /_defs/lmgr-putbrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putbrange" call'
+      /_defs/lmgr-putelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putelem" call'
+      /_defs/lmgr-putrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putrange" call'
+      /_defs/lmgr-setcount:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-setcount" call'
+      /_docs:
+        type: string
+        value: '@list $lib/lmgr=1-50'
+      /_lib-version:
+        type: string
+        value: '1.2'
+  lib_stackrng:
+    source_dbref: 15169
+    type: program
+    name: lib-stackrng
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-stackrng.muf
+    registrations:
+    - name: lib/stackrng
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-stackrng
+      /_defs/popn:
+        type: string
+        value: '"$lib/stackrng" match "popoffn" call'
+      /_defs/sr-catrng:
+        type: string
+        value: '"$lib/stackrng" match "catranges" call'
+      /_defs/sr-copyrng:
+        type: string
+        value: '"$lib/stackrng" match "copyrange" call'
+      /_defs/sr-deleterng:
+        type: string
+        value: '"$lib/stackrng" match "deleterange" call'
+      /_defs/sr-extractrng:
+        type: string
+        value: '"$lib/stackrng" match "extractrange" call'
+      /_defs/sr-filterrng:
+        type: string
+        value: '"$lib/stackrng" match "filterrange" call'
+      /_defs/sr-insertrng:
+        type: string
+        value: '"$lib/stackrng" match "insertrange" call'
+      /_defs/sr-poprng:
+        type: string
+        value: '"$lib/stackrng" match "popoffn" call'
+      /_defs/sr-swaprng:
+        type: string
+        value: '"$lib/stackrng" match "swapranges" call'
+  lib_strings:
+    source_dbref: 15172
+    type: program
+    name: lib-strings
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-strings.muf
+    registrations:
+    - name: lib/strings
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called stringslib
+      /_defs/.asc:
+        type: string
+        value: '"$lib/strings" match "STRasc" call'
+      /_defs/.blank?:
+        type: string
+        value: striplead not
+      /_defs/.center:
+        type: string
+        value: '"$lib/strings" match "center" call'
+      /_defs/.chr:
+        type: string
+        value: '"$lib/strings" match "STRchr" call'
+      /_defs/.command_parse:
+        type: string
+        value: '"$lib/strings" match "STRparse" call'
+      /_defs/.fillfield:
+        type: string
+        value: '"$lib/strings" match "fillfield" call'
+      /_defs/.left:
+        type: string
+        value: '"$lib/strings" match "left" call'
+      /_defs/.right:
+        type: string
+        value: '"$lib/strings" match "right" call'
+      /_defs/.rsplit:
+        type: string
+        value: '"$lib/strings" match "rsplit" call'
+      /_defs/.singlespace:
+        type: string
+        value: '"$lib/strings" match "sms" call'
+      /_defs/.sls:
+        type: string
+        value: striplead
+      /_defs/.sms:
+        type: string
+        value: '"$lib/strings" match "sms" call'
+      /_defs/.split:
+        type: string
+        value: '"$lib/strings" match "split" call'
+      /_defs/.strip:
+        type: string
+        value: strip
+      /_defs/.stripspaces:
+        type: string
+        value: strip
+      /_defs/.sts:
+        type: string
+        value: striptail
+      /_defs/STRasc:
+        type: string
+        value: '"$lib/strings" match "STRasc" call'
+      /_defs/STRblank?:
+        type: string
+        value: striplead not
+      /_defs/STRcenter:
+        type: string
+        value: '"$lib/strings" match "center" call'
+      /_defs/STRchr:
+        type: string
+        value: '"$lib/strings" match "STRchr" call'
+      /_defs/STRfillfield:
+        type: string
+        value: '"$lib/strings" match "fillfield" call'
+      /_defs/STRleft:
+        type: string
+        value: '"$lib/strings" match "left" call'
+      /_defs/STRparse:
+        type: string
+        value: '"$lib/strings" match "STRparse" call'
+      /_defs/STRright:
+        type: string
+        value: '"$lib/strings" match "right" call'
+      /_defs/STRrsplit:
+        type: string
+        value: '"$lib/strings" match "rsplit" call'
+      /_defs/STRsinglespace:
+        type: string
+        value: '"$lib/strings" match "sms" call'
+      /_defs/STRsls:
+        type: string
+        value: striplead
+      /_defs/STRsms:
+        type: string
+        value: '"$lib/strings" match "sms" call'
+      /_defs/STRsplit:
+        type: string
+        value: '"$lib/strings" match "split" call'
+      /_defs/STRstrip:
+        type: string
+        value: strip
+      /_defs/STRsts:
+        type: string
+        value: striptail
+      /_docs:
+        type: string
+        value: '@list $lib/strings=1-29'
+  macro_compress:
+    source_dbref: 1207
+    type: program
+    name: compress.muf
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 2
+    source:
+      file: muf_library/macro-compress.muf
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called compress.muf
+  macro_split:
+    source_dbref: 1353
+    type: program
+    name: def-split
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 2
+    source:
+      file: muf_library/macro-split.muf
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called def-split
+  cmd_flag_1_0_0b1:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/cmd-@flag-1.0.0b1.muf
+    source_dbref: 125399
+    name: cmd-@flag-1.0.0b1
+    flags: [wizard, link_ok]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called cmd-@flag-1.0.0b1
+      /_defs/flib-get-flag:
+        type: string
+        value: '"$lib/flags" match "flib-get-flag" call'
+      /_defs/flib-get-flag-name:
+        type: string
+        value: '"$lib/flags" match "flib-get-flag-name" call'
+      /_defs/flib-is-afk:
+        type: string
+        value: '"$lib/flags" match "flib-is-afk" call'
+      /_help/default:
+        type: string
+        value: Flag
+      /_help/footer/1:
+        type: string
+        value: '----------------------------------------------------- Feeps 4ever! -----'
+      /_help/header/1:
+        type: string
+        value: '%command - @flag Version 1.0.0 BETA 1 by WhiteFire - Subject: %subject'
+      /_help/header/2:
+        type: string
+        value: '------------------------------------------------------------------------'
+      /_help/subject/1:
+        type: string
+        value: Flag
+      /_help/subject/2:
+        type: string
+        value: Zone
+      /_help/txt/Flag/1:
+        type: string
+        value: 'This command manages your role-playing flag that is displayed in '
+      /_help/txt/Flag/10:
+        type: string
+        value: case the flag set in that zone will be managed separately from the
+      /_help/txt/Flag/11:
+        type: string
+        value: global RP flag.
+      /_help/txt/Flag/12:
+        type: string
+        value: ' '
+      /_help/txt/Flag/13:
+        type: string
+        value: '%command    - Shows your current RP flag.'
+      /_help/txt/Flag/14:
+        type: string
+        value: '%command #verbose - Shows your current RP flag and what it means.'
+      /_help/txt/Flag/15:
+        type: string
+        value: '%command <flag>  - Sets your RP flag'
+      /_help/txt/Flag/16:
+        type: string
+        value: '%command #clear  - Clears your RP flag'
+      /_help/txt/Flag/17:
+        type: string
+        value: '%command #list   - Lists possible RP flags and their meanings.'
+      /_help/txt/Flag/18:
+        type: string
+        value: ' '
+      /_help/txt/Flag/19:
+        type: string
+        value: '@afk    - Toggles your AFK status.'
+      /_help/txt/Flag/2:
+        type: string
+        value: wwho/whospecies and some zone's WA commands.
+      /_help/txt/Flag/20:
+        type: string
+        value: ' '
+      /_help/txt/Flag/21:
+        type: string
+        value: When toggling AFK off, your RP flag returns to what it was originally.
+      /_help/txt/Flag/22:
+        type: string
+        value: ' '
+      /_help/txt/Flag/23:
+        type: string
+        value: '%command #help Zone - Zone specific flag setup information.'
+      /_help/txt/Flag/3:
+        type: string
+        value: ' '
+      /_help/txt/Flag/4:
+        type: string
+        value: These flags are intended to help broadcast the sort of RP interactions
+      /_help/txt/Flag/5:
+        type: string
+        value: you are seeking and as a guideline for if and how interactions should
+      /_help/txt/Flag/6:
+        type: string
+        value: start between two characters. It is normal for players to move beyond the
+      /_help/txt/Flag/7:
+        type: string
+        value: flags as they gain experience with the person they are RPing with.
+      /_help/txt/Flag/8:
+        type: string
+        value: '  '
+      /_help/txt/Flag/9:
+        type: string
+        value: Some zones may have their own additions to the set of RP flags, in that
+      /_help/txt/Zone/1:
+        type: string
+        value: For zone owners you setup custom flags as follows. All this is set on the
+      /_help/txt/Zone/10:
+        type: string
+        value: ' '
+      /_help/txt/Zone/11:
+        type: string
+        value: Once this is setup changing a flag in the zone cause that flag to be kept
+      /_help/txt/Zone/12:
+        type: string
+        value: track of separately for the zone.
+      /_help/txt/Zone/2:
+        type: string
+        value: zone parent.
+      /_help/txt/Zone/3:
+        type: string
+        value: ' '
+      /_help/txt/Zone/4:
+        type: string
+        value: _Zone/flags?:yes    - Enable local flags for the zone.
+      /_help/txt/Zone/5:
+        type: string
+        value: ' '
+      /_help/txt/Zone/6:
+        type: string
+        value: 'Then per flag:'
+      /_help/txt/Zone/7:
+        type: string
+        value: ' '
+      /_help/txt/Zone/8:
+        type: string
+        value: _Zone/flags/MFL/name:My FLag name.
+      /_help/txt/Zone/9:
+        type: string
+        value: _Zone/flags/MFL/description:Description of what this flag means.
+      /str /_global_desc:
+        type: string
+        value: Role-Playing Flag Management
+      /str /_global_help:
+        type: string
+        value: '@flag #help'
+      /str /_global_type:
+        type: string
+        value: info
+    registrations:
+    - name: lib/flags
+      scope: {ref: global}
+  cmd_zoneadmin:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/cmd-@zoneadmin.muf
+    source_dbref: 83424
+    name: cmd-@zoneadmin
+    flags: [wizard, link_ok]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called cmd-@zoneadmin
+      /_defs/zal-getperms:
+        type: string
+        value: '"$lib/zoneadmin" match "zal-getperms" call'
+      /_defs/zal-getzone:
+        type: string
+        value: '"$lib/zoneadmin" match "zal-getzone" call'
+      /_defs/zal-perm-admin:
+        type: string
+        value: '"$lib/zoneadmin" match "zal-perm-admin" call'
+      /_defs/zal-perm-anon:
+        type: string
+        value: '"$lib/zoneadmin" match "zal-perm-anon" call'
+      /_defs/zal-perm-ban:
+        type: string
+        value: '"$lib/zoneadmin" match "zal-perm-ban" call'
+      /_defs/zal-perm-sweep:
+        type: string
+        value: '"$lib/zoneadmin" match "zal-perm-sweep" call'
+      /_defs/zal-perm-view:
+        type: string
+        value: '"$lib/zoneadmin" match "zal-perm-view" call'
+      /_help/default:
+        type: string
+        value: About
+      /_help/footer/1:
+        type: string
+        value: '----------------------------------------------------- Feeps 4ever! -----'
+      /_help/header/1:
+        type: string
+        value: 'ZoneAdmin - Version 1.0.0 by WhiteFire - Subject: %subject'
+      /_help/header/2:
+        type: string
+        value: '------------------------------------------------------------------------'
+      /_help/subject/1:
+        type: string
+        value: About
+      /_help/subject/2:
+        type: string
+        value: Topics
+      /_help/subject/3:
+        type: string
+        value: Setup
+      /_help/subject/4:
+        type: string
+        value: Groups
+      /_help/subject/5:
+        type: string
+        value: Banning
+      /_help/subject/6:
+        type: string
+        value: Directory
+      /_help/subject/7:
+        type: string
+        value: Staff
+      /_help/subject/8:
+        type: string
+        value: Logging
+      /_help/subject/9:
+        type: string
+        value: Commands
+      /_help/txt/About/1:
+        type: string
+        value: The Zone Admin tool allows you to set various attributes for your zone,
+      /_help/txt/About/10:
+        type: string
+        value: will be shown with a title, idle times, etc. You may also make alternate
+      /_help/txt/About/11:
+        type: string
+        value: staff lists that list different groups, so that you may have a command to
+      /_help/txt/About/12:
+        type: string
+        value: your staff, and a roster of members, or whatever else you think of.
+      /_help/txt/About/13:
+        type: string
+        value: ' '
+      /_help/txt/About/14:
+        type: string
+        value: Zone Administration - A group can be given permission to administrate the
+      /_help/txt/About/15:
+        type: string
+        value: zone. This allows them to alter the structure of the groups, and all other
+      /_help/txt/About/16:
+        type: string
+        value: properties of the zone.
+      /_help/txt/About/17:
+        type: string
+        value: ' '
+      /_help/txt/About/18:
+        type: string
+        value: Logging - Administrative actions taken in a zone are logged to the
+      /_help/txt/About/19:
+        type: string
+        value: zone's parent room for review of the owner.
+      /_help/txt/About/2:
+        type: string
+        value: as well as administrate groups of users within the zone, giving them
+      /_help/txt/About/20:
+        type: string
+        value: ' '
+      /_help/txt/About/21:
+        type: string
+        value: Directory Listing ** - You can setup basic information about your zone so
+      /_help/txt/About/22:
+        type: string
+        value: that it can be listed in the muck wide directory, such as keywords,
+      /_help/txt/About/23:
+        type: string
+        value: directions to get there, and a description that people can read.
+      /_help/txt/About/24:
+        type: string
+        value: ' '
+      /_help/txt/About/25:
+        type: string
+        value: 'For more information, see: %command #help Topics'
+      /_help/txt/About/26:
+        type: string
+        value: ' '
+      /_help/txt/About/27:
+        type: string
+        value: '** Not implemented at this time.'
+      /_help/txt/About/3:
+        type: string
+        value: 'various different permissions. The types of things that this manages are:'
+      /_help/txt/About/4:
+        type: string
+        value: ' '
+      /_help/txt/About/5:
+        type: string
+        value: Banning and Sweeping - This allows people to ban, either perminatly or
+      /_help/txt/About/6:
+        type: string
+        value: for a set period of time, people from your zone. Sweeping removes a person
+      /_help/txt/About/7:
+        type: string
+        value: from the Zone to their home. Banning someone automaticaly sweeps them.
+      /_help/txt/About/8:
+        type: string
+        value: ' '
+      /_help/txt/About/9:
+        type: string
+        value: Staff List ** - Some groups may be displayed in your area's staff list. They
+      /_help/txt/Banning/1:
+        type: string
+        value: You can give your staff permission to sweep (send a player to their home)
+      /_help/txt/Banning/10:
+        type: string
+        value: '  Disalow the above.'
+      /_help/txt/Banning/11:
+        type: string
+        value: ' '
+      /_help/txt/Banning/12:
+        type: string
+        value: '%command #ban <groupname>[=<timeperiod>] '
+      /_help/txt/Banning/13:
+        type: string
+        value: '  Allow group to ban players. Time period can be specified as a number'
+      /_help/txt/Banning/14:
+        type: string
+        value: '  followed by a modifier. m = Minutes, h = Hours, d = Days. Default is'
+      /_help/txt/Banning/15:
+        type: string
+        value: '  seconds. So 10h allows this group to ban someone for 10 hours.'
+      /_help/txt/Banning/16:
+        type: string
+        value: ' '
+      /_help/txt/Banning/17:
+        type: string
+        value: '%command #!ban <groupname>'
+      /_help/txt/Banning/18:
+        type: string
+        value: '  Disalow the above.'
+      /_help/txt/Banning/19:
+        type: string
+        value: ' '
+      /_help/txt/Banning/2:
+        type: string
+        value: or ban people from your area. You may also specify how long they can ban
+      /_help/txt/Banning/20:
+        type: string
+        value: '%command #anon <groupname>'
+      /_help/txt/Banning/21:
+        type: string
+        value: '  People in this group may perform bannings and/or sweepings anon.'
+      /_help/txt/Banning/22:
+        type: string
+        value: '  Note: this does not prevent their name from being added to the logs.'
+      /_help/txt/Banning/23:
+        type: string
+        value: ' '
+      /_help/txt/Banning/24:
+        type: string
+        value: '%command #!anon <groupname>'
+      /_help/txt/Banning/25:
+        type: string
+        value: '  Disalow the above.'
+      /_help/txt/Banning/26:
+        type: string
+        value: '  '
+      /_help/txt/Banning/27:
+        type: string
+        value: 'See also: @ZoneBan #help'
+      /_help/txt/Banning/3:
+        type: string
+        value: a person for, and if they can do it with out identifying who they were to
+      /_help/txt/Banning/4:
+        type: string
+        value: the swept or banned person.
+      /_help/txt/Banning/5:
+        type: string
+        value: ' '
+      /_help/txt/Banning/6:
+        type: string
+        value: '%command #sweep <groupname> '
+      /_help/txt/Banning/7:
+        type: string
+        value: '  Allow people in this group to sweep.'
+      /_help/txt/Banning/8:
+        type: string
+        value: ' '
+      /_help/txt/Banning/9:
+        type: string
+        value: '%command #!sweep <groupname> '
+      /_help/txt/Commands/1:
+        type: string
+        value: 'Zone management commands:'
+      /_help/txt/Commands/10:
+        type: string
+        value: '   #showgroup <groupname> - Display information about a group.'
+      /_help/txt/Commands/11:
+        type: string
+        value: '   #playerinfo <player> - Tell you what permissions a player has.'
+      /_help/txt/Commands/12:
+        type: string
+        value: '   #newgroup <groupname>=<title> - Create a new group in the current zone.'
+      /_help/txt/Commands/13:
+        type: string
+        value: '   #admin <groupname> - Allow people in this group to admin the zone.'
+      /_help/txt/Commands/14:
+        type: string
+        value: '   #!admin <groupname> - Disalow the above.'
+      /_help/txt/Commands/15:
+        type: string
+        value: '   #sweep <groupname> - Allow people in this group to sweep.'
+      /_help/txt/Commands/16:
+        type: string
+        value: '   #!sweep <groupname> - Disalow the above.'
+      /_help/txt/Commands/17:
+        type: string
+        value: '   #ban <groupname>[=<timeperiod>] - Allow group to ban players.'
+      /_help/txt/Commands/18:
+        type: string
+        value: '   #!ban <groupname> - Disalow the above.'
+      /_help/txt/Commands/19:
+        type: string
+        value: '   #anon <groupname> - Allow Bannings and Sweepings to be done anon.'
+      /_help/txt/Commands/2:
+        type: string
+        value: '   #setup <parent room>=<zone title> - Create a Zone if possible.'
+      /_help/txt/Commands/20:
+        type: string
+        value: '   #!anon <groupname> - Disalow the above.'
+      /_help/txt/Commands/21:
+        type: string
+        value: '   #view <groupname> - Allow group to see zone logs.'
+      /_help/txt/Commands/22:
+        type: string
+        value: '   #!view <groupname> - Disalow the above.'
+      /_help/txt/Commands/23:
+        type: string
+        value: '   #stafflist <groupname> - Display people in this group in the staff list.'
+      /_help/txt/Commands/24:
+        type: string
+        value: '   #!stafflist <groupname> - Do not do the above.'
+      /_help/txt/Commands/25:
+        type: string
+        value: '*  #removegroup <groupname> - Remove an existing group.'
+      /_help/txt/Commands/26:
+        type: string
+        value: '*  #managed <groupname>=<[!]group> [<[!]group> ...]'
+      /_help/txt/Commands/27:
+        type: string
+        value: ' '
+      /_help/txt/Commands/28:
+        type: string
+        value: '* Not implemented at this time...'
+      /_help/txt/Commands/3:
+        type: string
+        value: '   #info - Information about this Zone.'
+      /_help/txt/Commands/4:
+        type: string
+        value: '   #where - What zone are you in.'
+      /_help/txt/Commands/5:
+        type: string
+        value: ' '
+      /_help/txt/Commands/6:
+        type: string
+        value: 'Zone Group management commands: '
+      /_help/txt/Commands/7:
+        type: string
+        value: '   #title <groupname>=<text> - Set a new title for group.'
+      /_help/txt/Commands/8:
+        type: string
+        value: '   #members <groupname>=<[!]player> [<[!]player> ...] - Add and remove'
+      /_help/txt/Commands/9:
+        type: string
+        value: '       players from a zone group.'
+      /_help/txt/Directory/1:
+        type: string
+        value: Directory management functions are not implemented in this release.
+      /_help/txt/Directory/2:
+        type: string
+        value: Eventually you will be able to control your area's listing in a global
+      /_help/txt/Directory/3:
+        type: string
+        value: directory of areas that will include long and short descriptions,
+      /_help/txt/Directory/4:
+        type: string
+        value: directions, and keywords.
+      /_help/txt/Directory/5:
+        type: string
+        value: '** Not Implemented **'
+      /_help/txt/Groups/1:
+        type: string
+        value: Groups are used to manage who has what athority deligated to them, and
+      /_help/txt/Groups/10:
+        type: string
+        value: '  Create a new group. The title can be change later, but the group'
+      /_help/txt/Groups/11:
+        type: string
+        value: '  name can not.'
+      /_help/txt/Groups/12:
+        type: string
+        value: ' '
+      /_help/txt/Groups/13:
+        type: string
+        value: '%command #showgroup <groupname>'
+      /_help/txt/Groups/14:
+        type: string
+        value: '  Display information about a group.'
+      /_help/txt/Groups/15:
+        type: string
+        value: ' '
+      /_help/txt/Groups/16:
+        type: string
+        value: '%command #members <groupname>=<[!]player> [<[!]player> ...]'
+      /_help/txt/Groups/17:
+        type: string
+        value: '  Add or remove players from a group. Using just their name adds,'
+      /_help/txt/Groups/18:
+        type: string
+        value: '  prefixing their name with ! removes. Example:'
+      /_help/txt/Groups/19:
+        type: string
+        value: '  %command #members MyGroup=PlayerToAdd !PlayerToRemove'
+      /_help/txt/Groups/2:
+        type: string
+        value: what lists they show up in to your general population. You can create
+      /_help/txt/Groups/20:
+        type: string
+        value: ' '
+      /_help/txt/Groups/21:
+        type: string
+        value: '%command #admin <groupname>'
+      /_help/txt/Groups/22:
+        type: string
+        value: '  Allow people in this group to admin the zone.'
+      /_help/txt/Groups/23:
+        type: string
+        value: ' '
+      /_help/txt/Groups/24:
+        type: string
+        value: '%command #!admin <groupname>'
+      /_help/txt/Groups/25:
+        type: string
+        value: '  Disalow the above.'
+      /_help/txt/Groups/26:
+        type: string
+        value: ' '
+      /_help/txt/Groups/27:
+        type: string
+        value: 'See the following topics for more commands: Banning Staff'
+      /_help/txt/Groups/3:
+        type: string
+        value: 'a group and assign players to it, give it a title, and then set '
+      /_help/txt/Groups/4:
+        type: string
+        value: permissions on it. A player will get the most permissive permissions
+      /_help/txt/Groups/5:
+        type: string
+        value: from all the groups he/she is in.
+      /_help/txt/Groups/6:
+        type: string
+        value: ' '
+      /_help/txt/Groups/7:
+        type: string
+        value: 'The following commands mange groups:'
+      /_help/txt/Groups/8:
+        type: string
+        value: ' '
+      /_help/txt/Groups/9:
+        type: string
+        value: '%command #newgroup <groupname>=<title>'
+      /_help/txt/Logging/1:
+        type: string
+        value: The Zone logs are kept for actions taken by administrators in the Zone.
+      /_help/txt/Logging/10:
+        type: string
+        value: '%command #view <groupname>'
+      /_help/txt/Logging/11:
+        type: string
+        value: '  Allow the group to view the logs.'
+      /_help/txt/Logging/12:
+        type: string
+        value: ' '
+      /_help/txt/Logging/13:
+        type: string
+        value: '%command #!view <groupname>'
+      /_help/txt/Logging/14:
+        type: string
+        value: '  Do not let the group view the logs.'
+      /_help/txt/Logging/15:
+        type: string
+        value: ' '
+      /_help/txt/Logging/16:
+        type: string
+        value: 'See @ZoneBan #help Logging for more information.'
+      /_help/txt/Logging/2:
+        type: string
+        value: Specificly it tracks bannings, sweepings, as well as allowing people
+      /_help/txt/Logging/3:
+        type: string
+        value: to make notes.
+      /_help/txt/Logging/4:
+        type: string
+        value: ' '
+      /_help/txt/Logging/5:
+        type: string
+        value: Most of these functions are handled by @zoneban, but the permission
+      /_help/txt/Logging/6:
+        type: string
+        value: to view the logs are handled in the admin tool.
+      /_help/txt/Logging/7:
+        type: string
+        value: ' '
+      /_help/txt/Logging/8:
+        type: string
+        value: 'You may decide which groups can read these logs with:'
+      /_help/txt/Logging/9:
+        type: string
+        value: ' '
+      /_help/txt/Setup/1:
+        type: string
+        value: 'To setup your zone to be administered, you must meet a few requirements:'
+      /_help/txt/Setup/10:
+        type: string
+        value: a list of parent rooms starting at the room you are in, if you own that
+      /_help/txt/Setup/11:
+        type: string
+        value: room.
+      /_help/txt/Setup/12:
+        type: string
+        value: ' '
+      /_help/txt/Setup/13:
+        type: string
+        value: 'To initialize your zone for administration, you now can use the:'
+      /_help/txt/Setup/14:
+        type: string
+        value: '%command #setup #<parent dbref>=<Zone Title>'
+      /_help/txt/Setup/15:
+        type: string
+        value: ' '
+      /_help/txt/Setup/16:
+        type: string
+        value: The parent DBREF is the object number of your parent room. The Zone Title
+      /_help/txt/Setup/17:
+        type: string
+        value: is the name that players will see when they check what zone they are in.
+      /_help/txt/Setup/18:
+        type: string
+        value: The owner of the parent room will be listed as the owner of the area.
+      /_help/txt/Setup/2:
+        type: string
+        value: ' '
+      /_help/txt/Setup/3:
+        type: string
+        value: 1) Your zone must be an authorized building project.
+      /_help/txt/Setup/4:
+        type: string
+        value: 2) Your zone must be properly parented to a single parent room.
+      /_help/txt/Setup/5:
+        type: string
+        value: 3) That parent room must be inside the authorized building area.
+      /_help/txt/Setup/6:
+        type: string
+        value: 4) The parent room above yours must be owned by a Wizard.
+      /_help/txt/Setup/7:
+        type: string
+        value: 5) You must be the owner of the parent room for the zone.
+      /_help/txt/Setup/8:
+        type: string
+        value: ' '
+      /_help/txt/Setup/9:
+        type: string
+        value: Number 2-5 can be checked with the "ptrace" command, which will give you
+      /_help/txt/Staff/1:
+        type: string
+        value: Zone Groups can be used by the staff command to create a view of who
+      /_help/txt/Staff/10:
+        type: string
+        value: '  Do not do the above.'
+      /_help/txt/Staff/11:
+        type: string
+        value: ' '
+      /_help/txt/Staff/12:
+        type: string
+        value: The staff list will also display their title, which they get from the
+      /_help/txt/Staff/13:
+        type: string
+        value: Zone Group. It is suggested that you only have a person in one group
+      /_help/txt/Staff/14:
+        type: string
+        value: listed on the staff list, otherwise the title may be chosen at random.
+      /_help/txt/Staff/15:
+        type: string
+        value: ' '
+      /_help/txt/Staff/16:
+        type: string
+        value: 'You can set the group''s title with:'
+      /_help/txt/Staff/17:
+        type: string
+        value: ' '
+      /_help/txt/Staff/18:
+        type: string
+        value: '%command #title <groupname>=<text>'
+      /_help/txt/Staff/19:
+        type: string
+        value: '  Set a new title for group.'
+      /_help/txt/Staff/2:
+        type: string
+        value: on your staff is online to be contacted for help. The groups listed in
+      /_help/txt/Staff/20:
+        type: string
+        value: ' '
+      /_help/txt/Staff/21:
+        type: string
+        value: 'See also: staff #help'
+      /_help/txt/Staff/22:
+        type: string
+        value: '** Not Implemented **'
+      /_help/txt/Staff/3:
+        type: string
+        value: the default staff display are the ones you have flagged with the staff
+      /_help/txt/Staff/4:
+        type: string
+        value: 'list command:'
+      /_help/txt/Staff/5:
+        type: string
+        value: ' '
+      /_help/txt/Staff/6:
+        type: string
+        value: '%command #stafflist <groupname> '
+      /_help/txt/Staff/7:
+        type: string
+        value: '  Display people in this group in the staff list.'
+      /_help/txt/Staff/8:
+        type: string
+        value: ' '
+      /_help/txt/Staff/9:
+        type: string
+        value: '%command #!stafflist <groupname> '
+      /_help/txt/Topics/1:
+        type: string
+        value: The following help topics are avalible. You can access any topic with
+      /_help/txt/Topics/10:
+        type: string
+        value: Staff - Information about how to setup staff list(s).
+      /_help/txt/Topics/11:
+        type: string
+        value: Logging - Accessing and pruning the area's logs.
+      /_help/txt/Topics/12:
+        type: string
+        value: ' '
+      /_help/txt/Topics/13:
+        type: string
+        value: Commands - Full command list.
+      /_help/txt/Topics/14:
+        type: string
+        value: ' '
+      /_help/txt/Topics/2:
+        type: string
+        value: 'the command: %command #help <topic name>'
+      /_help/txt/Topics/3:
+        type: string
+        value: ' '
+      /_help/txt/Topics/4:
+        type: string
+        value: About - Overview of the features provided by zone administration.
+      /_help/txt/Topics/5:
+        type: string
+        value: Topics - This page.
+      /_help/txt/Topics/6:
+        type: string
+        value: Setup - What you need to do to get your zone setup.
+      /_help/txt/Topics/7:
+        type: string
+        value: Groups - Basic group management commands.
+      /_help/txt/Topics/8:
+        type: string
+        value: Banning - General information about sweeping and banning.
+      /_help/txt/Topics/9:
+        type: string
+        value: Directory - Directory listing information and commands.
+    registrations:
+    - name: lib/zoneadmin
+      scope: {ref: global}
+  cmd_guild:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/cmd-guild.muf
+    source_dbref: 111112
+    name: cmd-guild
+    flags: [wizard, link_ok]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called cmd-guild
+      /_defs/guild-name:
+        type: string
+        value: '"$lib/guild" match "guild-name" call'
+      /_defs/guild-notes:
+        type: string
+        value: '"$lib/guild" match "guild-notes" call'
+      /_defs/guild-owner:
+        type: string
+        value: '"$lib/guild" match "guild-owner" call'
+      /_defs/guild-rank:
+        type: string
+        value: '"$lib/guild" match "guild-rank" call'
+      /_help/default:
+        type: string
+        value: Basics
+      /_help/footer/1:
+        type: string
+        value: '----------------------------------------------------- Feeps 4ever! -----'
+      /_help/header/1:
+        type: string
+        value: '%command - Version 0.1.0 BETA 1 by WhiteFire - Subject: %subject'
+      /_help/header/2:
+        type: string
+        value: '------------------------------------------------------------------------'
+      /_help/subject/1:
+        type: string
+        value: Basics
+      /_help/subject/2:
+        type: string
+        value: Slaves
+      /_help/subject/3:
+        type: string
+        value: Information
+      /_help/subject/4:
+        type: string
+        value: Guilds
+      /_help/subject/5:
+        type: string
+        value: Leaders
+      /_help/subject/6:
+        type: string
+        value: Roleplay
+      /_help/txt/Basics/1:
+        type: string
+        value: 'The Guild program is a roleplay aide serves three basic functions:'
+      /_help/txt/Basics/10:
+        type: string
+        value: 'with "%command #info", once you have selected the rank that best describes'
+      /_help/txt/Basics/11:
+        type: string
+        value: 'you, you can set it with "%command #join <rank>", such as "guild #join equal".'
+      /_help/txt/Basics/12:
+        type: string
+        value: ' '
+      /_help/txt/Basics/13:
+        type: string
+        value: 'You can remove this association with "%command #quit".'
+      /_help/txt/Basics/14:
+        type: string
+        value: ' '
+      /_help/txt/Basics/15:
+        type: string
+        value: 'To find out about someone''s status see: %command #help Information or "wg".'
+      /_help/txt/Basics/16:
+        type: string
+        value: ' '
+      /_help/txt/Basics/17:
+        type: string
+        value: 'It is strongly recomended you read "%command #help roleplay" to fully'
+      /_help/txt/Basics/18:
+        type: string
+        value: understand how this tool is intended to be used.
+      /_help/txt/Basics/2:
+        type: string
+        value: ' '
+      /_help/txt/Basics/3:
+        type: string
+        value: 1. Association of players to guilds or other orginizations.
+      /_help/txt/Basics/4:
+        type: string
+        value: '   See: %command #help guilds'
+      /_help/txt/Basics/5:
+        type: string
+        value: 2. Identification of slaves to their owners.
+      /_help/txt/Basics/6:
+        type: string
+        value: '   See: %command #help Slaves'
+      /_help/txt/Basics/7:
+        type: string
+        value: 3. Self identification of your "position" as an Independant.
+      /_help/txt/Basics/8:
+        type: string
+        value: ' '
+      /_help/txt/Basics/9:
+        type: string
+        value: The last can be done by first reviewing the posible ranks for Independents
+      /_help/txt/Guilds/1:
+        type: string
+        value: Guilds are used to make public assotiations of players. It allows a guild
+      /_help/txt/Guilds/10:
+        type: string
+        value: ' '
+      /_help/txt/Guilds/11:
+        type: string
+        value: Guilds also have a Guild Leader, and Officers. Guild Leaders can make
+      /_help/txt/Guilds/12:
+        type: string
+        value: officers, describe the guild and ranks, as well as create and delete ranks.
+      /_help/txt/Guilds/13:
+        type: string
+        value: ' '
+      /_help/txt/Guilds/14:
+        type: string
+        value: Officers can invite people into the guild, or remove them.
+      /_help/txt/Guilds/15:
+        type: string
+        value: ' '
+      /_help/txt/Guilds/16:
+        type: string
+        value: 'The commands used to manage guild membership is:'
+      /_help/txt/Guilds/17:
+        type: string
+        value: ' '
+      /_help/txt/Guilds/18:
+        type: string
+        value: 'guild #invite <player>=<rank> - Invite someone to the guild.'
+      /_help/txt/Guilds/19:
+        type: string
+        value: 'guild #disband <player>       - Remove a player from the rank.'
+      /_help/txt/Guilds/2:
+        type: string
+        value: to create their own ranks to identify people's position within the guild.
+      /_help/txt/Guilds/20:
+        type: string
+        value: 'guild #quit                   - Leave a guild.'
+      /_help/txt/Guilds/21:
+        type: string
+        value: 'guild #rank <player>=<rank>   - Change a player''s rank.'
+      /_help/txt/Guilds/22:
+        type: string
+        value: 'guild #note <player>=<text>   - Place a note for other people to read.'
+      /_help/txt/Guilds/23:
+        type: string
+        value: ' '
+      /_help/txt/Guilds/24:
+        type: string
+        value: 'See "guild #help Leaders" for information on those commands. '
+      /_help/txt/Guilds/3:
+        type: string
+        value: Guilds can only be created by wizards.
+      /_help/txt/Guilds/4:
+        type: string
+        value: ' '
+      /_help/txt/Guilds/5:
+        type: string
+        value: 'To get a list of guilds, type %command #list.'
+      /_help/txt/Guilds/6:
+        type: string
+        value: ' '
+      /_help/txt/Guilds/7:
+        type: string
+        value: For example, you might have a canid pack, with ranks such as Alpha, Beta,
+      /_help/txt/Guilds/8:
+        type: string
+        value: and Omega, with information for each rank that specify what permissions
+      /_help/txt/Guilds/9:
+        type: string
+        value: they have.
+      /_help/txt/Information/1:
+        type: string
+        value: You can get information about a player's status, or about a guild,
+      /_help/txt/Information/2:
+        type: string
+        value: 'with these commands:'
+      /_help/txt/Information/3:
+        type: string
+        value: ' '
+      /_help/txt/Information/4:
+        type: string
+        value: 'guild #show <player>  - Show guild/slavery information about a player.'
+      /_help/txt/Information/5:
+        type: string
+        value: 'guild #info <guild>   - Show information about a Guild.'
+      /_help/txt/Leaders/1:
+        type: string
+        value: 'The commands that guild leaders can use are:'
+      /_help/txt/Leaders/10:
+        type: string
+        value: 'NOTE: When your guild is created it will only have one rank, and'
+      /_help/txt/Leaders/11:
+        type: string
+        value: 'a default description. You can review this with guild #info <guild>.'
+      /_help/txt/Leaders/2:
+        type: string
+        value: ' '
+      /_help/txt/Leaders/3:
+        type: string
+        value: 'guild #createrank <rank>=<description>  - Create a new rank.'
+      /_help/txt/Leaders/4:
+        type: string
+        value: 'guild #deleterank <rank>                - Remove a rank.'
+      /_help/txt/Leaders/5:
+        type: string
+        value: 'guild #setrankinfo <rank>=<description> - Change a rank''s description.'
+      /_help/txt/Leaders/6:
+        type: string
+        value: 'guild #setguildinfo <description>       - Change the guild''s description.'
+      /_help/txt/Leaders/7:
+        type: string
+        value: 'guild #officer <player>                 - Make a guildmate an officer.'
+      /_help/txt/Leaders/8:
+        type: string
+        value: 'guild #!officer <player>                - Remove a guildmante''s officer bit.'
+      /_help/txt/Leaders/9:
+        type: string
+        value: ' '
+      /_help/txt/Roleplay/1:
+        type: string
+        value: The self-identification system (formerly the 'guild' system) is present in
+      /_help/txt/Roleplay/10:
+        type: string
+        value: IC nonconsensual arrangements, to voluntary ones where the slave is very
+      /_help/txt/Roleplay/11:
+        type: string
+        value: proud to be the property of their Master.
+      /_help/txt/Roleplay/12:
+        type: string
+        value: ' '
+      /_help/txt/Roleplay/13:
+        type: string
+        value: It is expected that, in general, publicly acknowledged slaves will be at
+      /_help/txt/Roleplay/14:
+        type: string
+        value: least respectful of those that are recognized as a Master. However, this
+      /_help/txt/Roleplay/15:
+        type: string
+        value: is not to say that slaves themselves are treated with disrespect. It is
+      /_help/txt/Roleplay/16:
+        type: string
+        value: also considered rude to be abusive to another's property with out the
+      /_help/txt/Roleplay/17:
+        type: string
+        value: consent of the owner. (cinfo can be used to make statements about this.)
+      /_help/txt/Roleplay/18:
+        type: string
+        value: ' '
+      /_help/txt/Roleplay/19:
+        type: string
+        value: It is also common for people to have relationships or play outside of
+      /_help/txt/Roleplay/2:
+        type: string
+        value: part as an IC registry of a character's status or relationship to BDSM
+      /_help/txt/Roleplay/20:
+        type: string
+        value: the established social boundaries, and as such, many slaves, pets, and
+      /_help/txt/Roleplay/21:
+        type: string
+        value: submissive (and their owners) never "officially" register themselves.
+      /_help/txt/Roleplay/3:
+        type: string
+        value: themes and roles. This information is made available to the public by the
+      /_help/txt/Roleplay/4:
+        type: string
+        value: Layleux government. For roleplaying purposes, these self-identifications
+      /_help/txt/Roleplay/5:
+        type: string
+        value: can be used to guide the formation of relationships or to add a dimension
+      /_help/txt/Roleplay/6:
+        type: string
+        value: to daily interactions.
+      /_help/txt/Roleplay/7:
+        type: string
+        value: ' '
+      /_help/txt/Roleplay/8:
+        type: string
+        value: In the IC society of Tapestries MUCK, there is a respect for the Master /
+      /_help/txt/Roleplay/9:
+        type: string
+        value: Slave relationship. The types of these relationships range widely, from
+      /_help/txt/Slaves/1:
+        type: string
+        value: 'The following commands are used by Masters:'
+      /_help/txt/Slaves/10:
+        type: string
+        value: 'guild #quit                      - Leave someone''s service.'
+      /_help/txt/Slaves/2:
+        type: string
+        value: ' '
+      /_help/txt/Slaves/3:
+        type: string
+        value: 'guild #enslave <player>=<rank>   - Invite someone to be your slave.'
+      /_help/txt/Slaves/4:
+        type: string
+        value: 'guild #info Owned                - List ranks for owned slaves.'
+      /_help/txt/Slaves/5:
+        type: string
+        value: 'guild #disband <player>          - Remove someone from your service.'
+      /_help/txt/Slaves/6:
+        type: string
+        value: 'guild #note <player>=<text>      - Place a note for other people to read.'
+      /_help/txt/Slaves/7:
+        type: string
+        value: ' '
+      /_help/txt/Slaves/8:
+        type: string
+        value: 'The following may be used by a slave:'
+      /_help/txt/Slaves/9:
+        type: string
+        value: ' '
+    registrations:
+    - name: lib/guild
+      scope: {ref: global}
+  lib_command:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-command.muf
+    source_dbref: 1537
+    name: lib-command
+    flags: [setuid, link_ok, harduid]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-command
+      /_defs/lib-help:
+        type: string
+        value: '#1537 "lib-help" call'
+    registrations:
+    - name: lib/command
+      scope: {ref: global}
+  lib_index:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-index.muf
+    source_dbref: 15160
+    name: lib-index
+    flags: [link_ok]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-index
+      /_defs/.index-add:
+        type: string
+        value: '"$lib/index" match "index-add" call'
+      /_defs/.index-add-sort:
+        type: string
+        value: '"$lib/index" match "index-add-sort" call'
+      /_defs/.index-delete:
+        type: string
+        value: '"$lib/index" match "index-delete" call'
+      /_defs/.index-envmatch:
+        type: string
+        value: '"$lib/index" match "index-envmatch" call'
+      /_defs/.index-first:
+        type: string
+        value: '"$lib/index" match "index-first" call'
+      /_defs/.index-last:
+        type: string
+        value: '"$lib/index" match "index-last" call'
+      /_defs/.index-match:
+        type: string
+        value: '"$lib/index" match "index-match" call'
+      /_defs/.index-matchrange:
+        type: string
+        value: '"$lib/index" match "index-matchrange" call'
+      /_defs/.index-next:
+        type: string
+        value: '"$lib/index" match "index-next" call'
+      /_defs/.index-prev:
+        type: string
+        value: '"$lib/index" match "index-prev" call'
+      /_defs/.index-remove:
+        type: string
+        value: '"$lib/index" match "index-remove" call'
+      /_defs/.index-set:
+        type: string
+        value: '"$lib/index" match "index-set" call'
+      /_defs/.index-value:
+        type: string
+        value: '"$lib/index" match "index-value" call'
+      /_defs/.index-write:
+        type: string
+        value: '"$lib/index" match "index-write" call'
+      /_defs/.std-index-add:
+        type: string
+        value: '"$lib/index" match "std-index-add" call'
+      /_defs/.std-index-add-sort:
+        type: string
+        value: '"$lib/index" match "std-index-add-sort" call'
+      /_defs/.std-index-delete:
+        type: string
+        value: '"$lib/index" match "std-index-delete" call'
+      /_defs/.std-index-envmatch:
+        type: string
+        value: '"$lib/index" match "std-index-envmatch" call'
+      /_defs/.std-index-first:
+        type: string
+        value: '"$lib/index" match "std-index-first" call'
+      /_defs/.std-index-last:
+        type: string
+        value: '"$lib/index" match "std-index-last" call'
+      /_defs/.std-index-match:
+        type: string
+        value: '"$lib/index" match "std-index-match" call'
+      /_defs/.std-index-next:
+        type: string
+        value: '"$lib/index" match "std-index-next" call'
+      /_defs/.std-index-prev:
+        type: string
+        value: '"$lib/index" match "std-index-prev" call'
+      /_defs/.std-index-remove:
+        type: string
+        value: '"$lib/index" match "std-index-remove" call'
+      /_defs/.std-index-set:
+        type: string
+        value: '"$lib/index" match "std-index-set" call'
+      /_defs/.std-index-value:
+        type: string
+        value: '"$lib/index" match "std-index-value" call'
+      /_defs/.std-index-write:
+        type: string
+        value: '"$lib/index" match "std-index-write" call'
+      /_docs:
+        type: string
+        value: '@list $lib/index=1-109'
+      /_lib-version:
+        type: string
+        value: '1.2'
+    registrations:
+    - name: lib/index
+      scope: {ref: global}
+  lib_kesuseful:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-kesuseful.muf
+    source_dbref: 19991
+    name: lib-kesuseful
+    flags: [setuid, link_ok, bound, harduid]
+    mucker_level: 2
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing Kestrel's useful cantrips.
+      /_defs/.charPad:
+        type: string
+        value: '"$lib/kesuseful" match "charPad" call'
+      /_defs/.lineFormat:
+        type: string
+        value: '"$lib/kesuseful" match "lineFormat" call'
+      /_defs/.screenWidth:
+        type: string
+        value: '"$lib/kesuseful" match "screenWidth" call'
+      /_defs/.stackShot:
+        type: string
+        value: '"$lib/kesuseful" match "stackShot" call'
+      /_defs/.wizCheck:
+        type: string
+        value: '"$lib/kesuseful" match "wizCheck" call'
+      /_docs:
+        type: string
+        value: '@list $lib/kesuseful=2-33'
+    registrations:
+    - name: lib/kesuseful
+      scope: {ref: global}
+  lib_look:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-look.muf
+    source_dbref: 15162
+    name: lib-look
+    flags: [setuid, link_ok, harduid]
+    mucker_level: 2
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-look.muf
+      /_defs/.cmd-look:
+        type: string
+        value: '"$lib/look" match "cmd-look" call'
+      /_defs/.contents-filter:
+        type: string
+        value: '"$lib/look" match "contents-filter" call'
+      /_defs/.db-desc:
+        type: string
+        value: '"$lib/look" match "db-desc" call'
+      /_defs/.dbstr-desc:
+        type: string
+        value: '"$lib/look" match "dbstr-desc" call'
+      /_defs/.get-contents:
+        type: string
+        value: '"$lib/look" match "get-contents" call'
+      /_defs/.list-contents:
+        type: string
+        value: '"$lib/look" match "list-contents" call'
+      /_defs/.long-display:
+        type: string
+        value: '"$lib/look" match "long-display" call'
+      /_defs/.safecall:
+        type: string
+        value: '"$lib/look" match "safecall" call'
+      /_defs/.short-display:
+        type: string
+        value: '"$lib/look" match "short-display" call'
+      /_defs/.short-list:
+        type: string
+        value: '"$lib/look" match "short-list" call'
+      /_defs/.str-desc:
+        type: string
+        value: '"$lib/look" match "str-desc" call'
+      /_defs/.unparse:
+        type: string
+        value: '"$lib/look" match "unparse" call'
+      /_docs:
+        type: string
+        value: '@list $lib/look=1-58'
+      /_lib-version:
+        type: string
+        value: '1.31'
+    registrations:
+    - name: lib/look
+      scope: {ref: global}
+  lib_match:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-match.muf
+    source_dbref: 15163
+    name: lib-match
+    flags: [link_ok]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-match
+      /_defs/.controls:
+        type: string
+        value: '"$lib/match" match "controls" call'
+      /_defs/.match_controlled:
+        type: string
+        value: '"$lib/match" match "match_controlled" call'
+      /_defs/.multi_rmatch:
+        type: string
+        value: '"$lib/match" match "multi_rmatch" call'
+      /_defs/.noisy_match:
+        type: string
+        value: '"$lib/match" match "noisy_match" call'
+      /_defs/.noisy_pmatch:
+        type: string
+        value: '"$lib/match" match "noisy_pmatch" call'
+      /_defs/.std_table_match:
+        type: string
+        value: '"$lib/match" match "std_table_match" call'
+      /_defs/.table_match:
+        type: string
+        value: '"$lib/match" match "table_match" call'
+      /_docs:
+        type: string
+        value: '@list $lib/match=1-60'
+    registrations:
+    - name: lib/match
+      scope: {ref: global}
+  lib_mesg:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-mesg.muf
+    source_dbref: 15164
+    name: lib-mesg
+    flags: [link_ok]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-mesg
+      /_defs/MSG-append:
+        type: string
+        value: '"$lib/mesg" match "MSG-append" call'
+      /_defs/MSG-count:
+        type: string
+        value: '"$lib/mesg" match "MSG-count" call'
+      /_defs/MSG-create:
+        type: string
+        value: '"$lib/mesg" match "MSG-create" call'
+      /_defs/MSG-delitem:
+        type: string
+        value: '"$lib/mesg" match "MSG-delitem" call'
+      /_defs/MSG-destroy:
+        type: string
+        value: '"$lib/mesg" match "MSG-destroy" call'
+      /_defs/MSG-info:
+        type: string
+        value: '"$lib/mesg" match "MSG-info" call'
+      /_defs/MSG-insitem:
+        type: string
+        value: '"$lib/mesg" match "MSG-insitem" call'
+      /_defs/MSG-item:
+        type: string
+        value: '"$lib/mesg" match "MSG-item" call'
+      /_defs/MSG-message:
+        type: string
+        value: '"$lib/mesg" match "MSG-message" call'
+      /_defs/MSG-setinfo:
+        type: string
+        value: '"$lib/mesg" match "MSG-setinfo" call'
+      /_defs/MSG-setitem:
+        type: string
+        value: '"$lib/mesg" match "MSG-setitem" call'
+      /_docs:
+        type: string
+        value: '@list $lib/mesg=1-50'
+    registrations:
+    - name: lib/mesg
+      scope: {ref: global}
+  lib_mesgbox:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-mesgbox.muf
+    source_dbref: 15165
+    name: lib-mesgbox
+    flags: [link_ok]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-mesgbox
+      /_defs/MBOX-append:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-append" call'
+      /_defs/MBOX-badref?:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-badref?" call'
+      /_defs/MBOX-count:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-count" call'
+      /_defs/MBOX-create:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-create" call'
+      /_defs/MBOX-delmesg:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-delmesg" call'
+      /_defs/MBOX-destroy:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-destroy" call'
+      /_defs/MBOX-insmesg:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-insmesg" call'
+      /_defs/MBOX-message:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-message" call'
+      /_defs/MBOX-msginfo:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-msginfo" call'
+      /_defs/MBOX-num2ref:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-num2ref" call'
+      /_defs/MBOX-ref2num:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-ref2num" call'
+      /_defs/MBOX-ref2prop:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-ref2prop" call'
+      /_defs/MBOX-setinfo:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-setinfo" call'
+      /_defs/MBOX-setmesg:
+        type: string
+        value: '"$lib/mesgbox" match "MBOX-setmesg" call'
+      /_docs:
+        type: string
+        value: '@list $lib/mesgbox=1-58'
+      /_version:
+        type: string
+        value: '1.2'
+    registrations:
+    - name: lib/mesgbox
+      scope: {ref: global}
+  lib_mpi:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-mpi.muf
+    source_dbref: 15166
+    name: lib-mpi
+    flags: [wizard, link_ok]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-mpi
+      /_defs/parse_desc:
+        type: string
+        value: '"$lib/mpi" match "parse_desc" call'
+      /_defs/parse_drop:
+        type: string
+        value: '"$lib/mpi" match "parse_drop" call'
+      /_defs/parse_fail:
+        type: string
+        value: '"$lib/mpi" match "parse_fail" call'
+      /_defs/parse_idesc:
+        type: string
+        value: '"$lib/mpi" match "parse_idesc" call'
+      /_defs/parse_odrop:
+        type: string
+        value: '"$lib/mpi" match "parse_odrop" call'
+      /_defs/parse_ofail:
+        type: string
+        value: '"$lib/mpi" match "parse_ofail" call'
+      /_defs/parse_osucc:
+        type: string
+        value: '"$lib/mpi" match "parse_osucc" call'
+      /_defs/parse_succ:
+        type: string
+        value: '"$lib/mpi" match "parse_succ" call'
+      /_docs:
+        type: string
+        value: '@list $lib/mpi=1-14'
+      /_version:
+        type: string
+        value: '1.0'
+    registrations:
+    - name: lib/mpi
+      scope: {ref: global}
+  lib_props:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-props.muf
+    source_dbref: 15167
+    name: lib-props
+    flags: [setuid, link_ok, bound, harduid]
+    mucker_level: 2
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-props
+      /_defs/.envprop:
+        type: string
+        value: '"$lib/props" match "envprop" call'
+      /_defs/.envsearch:
+        type: string
+        value: '"$lib/props" match "envsearch" call'
+      /_defs/.locate-prop:
+        type: string
+        value: '"$lib/props" match "locate-prop" call'
+      /_defs/.setpropstr:
+        type: string
+        value: '"$lib/props" match "setpropstr" call'
+      /_defs/envprop:
+        type: string
+        value: '"$lib/props" match "envprop" call'
+      /_defs/envsearch:
+        type: string
+        value: '"$lib/props" match "envsearch" call'
+      /_defs/locate-prop:
+        type: string
+        value: '"$lib/props" match "locate-prop" call'
+      /_defs/setpropstr:
+        type: string
+        value: '"$lib/props" match "setpropstr" call'
+      /_docs:
+        type: string
+        value: '@list $lib/props=1-20'
+    registrations:
+    - name: lib/props
+      scope: {ref: global}
+  lib_reflist:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-reflist.muf
+    source_dbref: 15168
+    name: lib-reflist
+    flags: [setuid, link_ok, bound, harduid]
+    mucker_level: 2
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-reflist
+      /_defs/REF-add:
+        type: string
+        value: '"$lib/reflist" match "REF-add" call'
+      /_defs/REF-allrefs:
+        type: string
+        value: '"$lib/reflist" match "REF-allrefs" call'
+      /_defs/REF-delete:
+        type: string
+        value: '"$lib/reflist" match "REF-delete" call'
+      /_defs/REF-editlist:
+        type: string
+        value: '"$lib/reflist" match "REF-editlist" call'
+      /_defs/REF-filter:
+        type: string
+        value: '"$lib/reflist" match "REF-filter" call'
+      /_defs/REF-first:
+        type: string
+        value: '"$lib/reflist" match "REF-first" call'
+      /_defs/REF-inlist?:
+        type: string
+        value: '"$lib/reflist" match "REF-inlist?" call'
+      /_defs/REF-list:
+        type: string
+        value: '"$lib/reflist" match "REF-list" call'
+      /_defs/REF-next:
+        type: string
+        value: '"$lib/reflist" match "REF-next" call'
+      /_docs:
+        type: string
+        value: '@list $lib/reflist=1-46'
+    registrations:
+    - name: lib/reflist
+      scope: {ref: global}
+  lib_wfcommand_1_3_0:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-wfcommand-1.3.0.muf
+    source_dbref: 139602
+    name: lib-wfcommand-1.3.0
+    flags: [link_ok]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-wfcommand
+      /_defs/lib-command-help:
+        type: string
+        value: '"$lib/wfcommand" match "lib-command-help" call'
+      /_defs/lib-command-parse:
+        type: string
+        value: '"$lib/wfcommand" match "lib-command-parse" call'
+      /_defs/lib-command-parse-full:
+        type: string
+        value: '"$lib/wfcommand" match "lib-command-parse-full" call'
+      /_defs/lib-command-partial-match:
+        type: string
+        value: '"$lib/wfcommand" match "lib-command-partial-match" call'
+      /_defs/lib-help:
+        type: string
+        value: '"$lib/wfcommand" match "lib-help" call'
+      /_defs/wfl-:
+        type: string
+        value: '"$lib/wfcommand-test" match "wfl-" call'
+      /_defs/wfl-inlist?:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-inlist?" call'
+      /_defs/wfl-list-strip:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-list-strip" call'
+      /_defs/wfl-npop:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-npop" call'
+      /_defs/wfl-padc:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-padc" call'
+      /_defs/wfl-rpadc:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-rpadc" call'
+      /_defs/wfl-sec-to-text:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-sec-to-text" call'
+      /_defs/wfl-text-to-sec:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-text-to-sec" call'
+    registrations:
+    - name: lib/wfcommand-1.3.0
+      scope: {ref: global}
+    - name: lib/wfcommand-test
+      scope: {ref: global}
+  lib_wfcommand_1_4_0:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/lib-wfcommand-1.4.0.muf
+    source_dbref: 138843
+    name: lib-wfcommand-1.4.0
+    flags: [link_ok]
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-wfcommand
+      /_defs/lib-command-help:
+        type: string
+        value: '"$lib/wfcommand" match "lib-command-help" call'
+      /_defs/lib-command-parse:
+        type: string
+        value: '"$lib/wfcommand" match "lib-command-parse" call'
+      /_defs/lib-command-parse-full:
+        type: string
+        value: '"$lib/wfcommand" match "lib-command-parse-full" call'
+      /_defs/lib-command-partial-match:
+        type: string
+        value: '"$lib/wfcommand" match "lib-command-partial-match" call'
+      /_defs/lib-help:
+        type: string
+        value: '"$lib/wfcommand" match "lib-help" call'
+      /_defs/wfl-:
+        type: string
+        value: '"$lib/wfcommand-test" match "wfl-" call'
+      /_defs/wfl-inlist?:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-inlist?" call'
+      /_defs/wfl-list-strip:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-list-strip" call'
+      /_defs/wfl-npop:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-npop" call'
+      /_defs/wfl-padc:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-padc" call'
+      /_defs/wfl-rpadc:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-rpadc" call'
+      /_defs/wfl-sec-to-text:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-sec-to-text" call'
+      /_defs/wfl-text-to-sec:
+        type: string
+        value: '"$lib/wfcommand" match "wfl-text-to-sec" call'
+    registrations:
+    - name: lib/wfcommand
+      scope: {ref: global}
+  macro_envprop:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/macro-envprop.muf
+    source_dbref: 486
+    name: def-envprop
+    flags: [link_ok]
+    mucker_level: 2
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called def-envprop
+  macro_gen_eval_print:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/macro-gen-eval-print.muf
+    source_dbref: 38
+    name: gen-eval-print.muf
+    flags: [link_ok]
+    mucker_level: 2
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called gen-eval-print.muf
+  macro_pmatch:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/macro-pmatch.muf
+    source_dbref: 56
+    name: def-pmatch
+    flags: [wizard, link_ok]
+    mucker_level: 0
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called .pmatch.muf
+  macro_sls:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/macro-sls.muf
+    source_dbref: 48
+    name: .sls.muf
+    flags: [link_ok]
+    mucker_level: 2
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called .sls.muf
+  macro_sqfuncs:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/macro-sqfuncs.muf
+    source_dbref: 22022
+    name: Sq-Funcs.muf
+    flags: []
+    mucker_level: 3
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called Sq-Funcs.muf
+      /_nl:
+        type: string
+        value: \r
+  macro_sts:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/macro-sts.muf
+    source_dbref: 43
+    name: .sts.muf
+    flags: [link_ok]
+    mucker_level: 2
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called .sts.muf
+  macro_unparseobj:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/macro-unparseobj.muf
+    source_dbref: 53
+    name: .unparseobj.muf
+    flags: [wizard, link_ok]
+    mucker_level: 2
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called .unparseobj.muf
+  macro_wizmatch:
+    type: program
+    owner: {ref: admin}
+    location: {ref: admin}
+    source:
+      file: muf_library/macro-wizmatch.muf
+    source_dbref: 4492
+    name: wizmatch.muf
+    flags: [link_ok]
+    mucker_level: 2
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called wizmatch.muf
+  guild_data:
+    source_dbref: 111113
+    type: thing
+    name: Guild Data
+    owner: {ref: admin}
+    location: {ref: admin}
+    home: {ref: admin}
+    flags: [dark]
+    value: 0
+    properties:
+      /_/de:
+        type: string
+        value: Private backing store for guild definitions in this fresh seed.
+macros:
+  .null?:
+    owner: {ref: admin}
+    definition: ( s -- i ) not
+  addpropstr:
+    owner: {ref: admin}
+    definition: dup if 0 addprop else pop remove_prop then
+  atodbref:
+    owner: {ref: admin}
+    definition: (s -- d ) "" "#" subst atoi dbref
+  blank?:
+    owner: {ref: admin}
+    definition: '"" strcmp not'
+  compress:
+    owner: {ref: admin}
+    definition: '#1207 call ( s -- s )'
+  confirm:
+    owner: {ref: admin}
+    definition: ( s -- i ) ( displays query string and waits for user input-- returns 1 if user said "y"
+      ) me @ swap notify read 1 strcut pop "y" stringcmp not
+  controls:
+    owner: {ref: admin}
+    definition: 'swap over ok? if swap over swap owner dbcmp swap "Wizard" flag? or else pop pop 0 then
+      (d1 d2 -- i: returns true if d1 controls d2)'
+  dbtop:
+    owner: {ref: admin}
+    definition: ( -- i ) dbtop int
+  debug-line:
+    owner: {ref: admin}
+    definition: ( -- ) prog "!d" over "d" set set (shows a single debug line)
+  debug-off:
+    owner: {ref: admin}
+    definition: ( -- ) prog "!D" set ( set a program !debug from this line )
+  debug-on:
+    owner: {ref: admin}
+    definition: ( -- ) prog "D" set ( set a program debug from this line )
+  envprop:
+    owner: {ref: admin}
+    definition: '#486 call'
+  envsearch:
+    owner: {ref: admin}
+    definition: envpropstr pop
+  gen-eval-print:
+    owner: {ref: admin}
+    definition: '(s -- ) #38 call'
+  initialize:
+    owner: {ref: admin}
+    definition: '"me" match dup me ! location loc !'
+  me_wiz?:
+    owner: {ref: admin}
+    definition: me @ "Wizard" flag?
+  no?:
+    owner: {ref: admin}
+    definition: ( s -- i ) (checks that string starts with "n", is "0", or is blank) dup if 1 strcut "n"
+      stringcmp not if 1 else "0" strcmp not then else pop 1 then
+  null?:
+    owner: {ref: admin}
+    definition: ( s -- i ) not
+  ok!:
+    owner: {ref: admin}
+    definition: 'dup ok? not if pop #0 then'
+  omdisplay:
+    owner: {ref: admin}
+    definition: .omsg-sub .otell (displays omessage to the room)
+  omsg-sub:
+    owner: {ref: admin}
+    definition: .sqfuncs "omsg-sub" call
+  otell:
+    owner: {ref: admin}
+    definition: loc @ swap me @ swap notify_except
+  pmatch:
+    owner: {ref: admin}
+    definition: '( s -- d ) #56 call ( Find a player )'
+  popn:
+    owner: {ref: admin}
+    definition: ( x[1] x[2] ... x[n] n -- ) dup if 1 - popn then pop
+  proploc:
+    owner: {ref: admin}
+    definition: me @ "_proploc" getpropstr dup not if pop me @ else atoi dbref then dup ok? not if pop
+      me @ then
+  puppet?:
+    owner: {ref: admin}
+    definition: dup thing? if dup "_listen" getpropstr over "_listen" propdir? or swap "Z" flag? or else
+      pop 0 then
+  safecall:
+    owner: {ref: admin}
+    definition: call
+  sls:
+    owner: {ref: admin}
+    definition: '( s -- s'' ) #48 call ( Strip leading spaces )'
+  spc80:
+    owner: {ref: admin}
+    definition: ( -- s ) "                                                                                "
+  split:
+    owner: {ref: admin}
+    definition: '#1353 call (str substr -- prestr postr)'
+  sqfuncs:
+    owner: {ref: admin}
+    definition: '#22022'
+  strfmt:
+    owner: {ref: admin}
+    definition: swap .spc80 strcat swap strcut pop
+  strip:
+    owner: {ref: admin}
+    definition: .stripspaces
+  stripspaces:
+    owner: {ref: admin}
+    definition: .sls .sts
+  sts:
+    owner: {ref: admin}
+    definition: '( s -- s'' ) #43 call ( Strip trailing spaces )'
+  tell:
+    owner: {ref: admin}
+    definition: me @ swap notify
+  tell-me:
+    owner: {ref: admin}
+    definition: me @ swap notify
+  tell_me:
+    owner: {ref: admin}
+    definition: me @ swap notify
+  tellme:
+    owner: {ref: admin}
+    definition: me @ swap notify
+  tfuser?:
+    owner: {ref: admin}
+    definition: ( -- i ; is 'me' using TinyFugue? ) me @ "_prefs/tfuser?" getpropstr "yes" stringcmp 0
+      = if 1 else 0 then
+  troff:
+    owner: {ref: admin}
+    definition: prog "!d" set
+  tron:
+    owner: {ref: admin}
+    definition: prog "d" set ( a bit basic ain't it? :)
+  unparseobj:
+    owner: {ref: admin}
+    definition: '( d -- s ) #53 call ( Return an name with # and flags if accessable to the player )'
+  wiz?:
+    owner: {ref: admin}
+    definition: ( d -- i ) dup "W" flag? swap "Q" flag? not and
+  wizmatch:
+    owner: {ref: admin}
+    definition: '( s -- d ) #4492 call'
+  yes?:
+    owner: {ref: admin}
+    definition: ( s -- i ) ( checks that string starts with y ) 1 strcut pop "y" stringcmp not

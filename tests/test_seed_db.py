@@ -69,6 +69,16 @@ class SeedTests(unittest.TestCase):
             '$echo message #999 $lib/missing (\n: main #900 pop ;')
         self.assertIn("$echo message #999 $lib/missing (\n: main #2", self.seed().sources["program"])
 
+    def test_macro_names_preserve_legacy_punctuation(self):
+        names = [".null?", "null?", "ok!", "me_wiz?", "tell-me"]
+        self.document["macros"] = {
+            name: {"owner": {"ref": "admin"}, "definition": "not"} for name in names}
+        self.assertEqual(self.seed().macro_lines[::3], sorted(names))
+        for invalid in ("two words", "UPPER", "nonascii\u00e9"):
+            self.document["macros"] = {invalid: {"owner": {"ref": "admin"}, "definition": "not"}}
+            with self.subTest(name=invalid), self.assertRaisesRegex(seed_db.SeedError, "macro names"):
+                self.seed()
+
     def test_unresolved_literals_and_registrations_report_line(self):
         for text, expected in ((": main\n#999 call ;", "line 2.*#999"),
                                ("$include $lib/missing", "line 1.*registration")):
@@ -304,6 +314,58 @@ class SeedTests(unittest.TestCase):
         for name in ("compress", "split", "tell"):
             self.assertIn(name, seed.macro_lines)
 
+    def test_extended_seed_contains_complete_curated_catalog_and_macros(self):
+        seed = seed_db.Seed(ROOT / "base/seed.extended.yaml")
+        catalog = seed_db.load_yaml(
+            (ROOT / "base/muf_library/library-metadata.yaml").read_text(), "metadata")
+        self.assertEqual(len(seed.objects), 41)
+        self.assertEqual(len(seed.sources), 33)
+        programs = {Path(obj["source"]["file"]).name: (key, obj)
+                    for key, obj in seed.objects.items() if obj["type"] == "program"}
+        self.assertEqual(programs.keys(), catalog["programs"].keys())
+        for filename, metadata in catalog["programs"].items():
+            with self.subTest(program=filename):
+                key, obj = programs[filename]
+                for field in ("name", "flags", "mucker_level", "source_dbref"):
+                    self.assertEqual(obj[field], metadata[field])
+                self.assertEqual(obj["properties"], metadata.get("properties", {}))
+                for name in metadata.get("global_registrations", []):
+                    self.assertEqual(seed.properties["global"]["/_reg/" + name],
+                                     {"type": "ref", "value": {"ref": key}})
+                for name, record in metadata.get("owner_definitions", {}).items():
+                    self.assertEqual(seed.properties["admin"][name], record)
+        for name, record in catalog["global_definitions"].items():
+            self.assertEqual(seed.properties["global"][name], record)
+
+        collected = (ROOT / "base/muf_library/macros").read_text().splitlines()
+        expected = {collected[i]: collected[i + 1] for i in range(0, len(collected), 3)}
+        actual = seed.document["macros"]
+        self.assertEqual(len(actual), 46)
+        self.assertEqual({name: record["definition"] for name, record in actual.items()}, expected)
+        self.assertTrue(all(record["owner"] == {"ref": "admin"} for record in actual.values()))
+        self.assertEqual(set(seed.macro_lines[2::3]), {"1"})
+        self.assertIn(f"#{seed.numbers['macro_pmatch']} call",
+                      seed.macro_lines[seed.macro_lines.index("pmatch") + 1])
+        self.assertEqual(seed.macro_lines[seed.macro_lines.index("sqfuncs") + 1],
+                         f"#{seed.numbers['macro_sqfuncs']}")
+        self.assertEqual(seed.properties["global"]["/_reg/lib/wfcommand-1.3.0"],
+                         seed.properties["global"]["/_reg/lib/wfcommand-test"])
+
+    def test_extended_seed_has_fresh_guild_storage_and_only_starter_exits(self):
+        seed = seed_db.Seed(ROOT / "base/seed.extended.yaml")
+        store = seed.objects["guild_data"]
+        self.assertEqual(store["type"], "thing")
+        self.assertEqual(store["source_dbref"], 111113)
+        self.assertEqual(store["owner"], {"ref": "admin"})
+        self.assertEqual(store["location"], {"ref": "admin"})
+        self.assertEqual(store["flags"], ["dark"])
+        self.assertFalse(any(name.startswith("/_guild/") for name in seed.properties["guild_data"]))
+        self.assertIn(f"$def guild-prop-location #{seed.numbers['guild_data']}\n",
+                      seed.sources["cmd_guild"])
+        self.assertEqual({key for key, obj in seed.objects.items() if obj["type"] == "exit"},
+                         {"exit_out", "exit_lsedit", "exit_register"})
+        self.assertEqual([key for key, obj in seed.objects.items() if obj["type"] == "player"], ["admin"])
+
     def test_cli_check_and_explicit_missing_password_policy(self):
         self.seed()
         command = [sys.executable, str(ROOT / "base/seed_db.py"), str(self.path)]
@@ -343,9 +405,9 @@ class SeedServerTests(unittest.TestCase):
             raise AssertionError(f"Command {command[0]} failed ({result.returncode}):\n{result.stdout[-8000:]}")
         return result.stdout
 
-    def test_native_loader_sanity_compilation_and_commands(self):
-        seed = seed_db.Seed(ROOT / "base/seed.example.yaml")
-        instance = self.root / "instance"
+    def check_native_seed(self, filename, programs):
+        seed = seed_db.Seed(ROOT / "base" / filename)
+        instance = self.root / filename
         seed_db.write_seed(seed, instance, {"admin": "!"})
         server = str(self.source / "netmuck")
         self.run_command([server, "-convert", "-decompress", "data/std-db.db", "data/converted.db"], instance)
@@ -366,12 +428,18 @@ class SeedServerTests(unittest.TestCase):
         self.run_command(["gcc", *flags, str(ROOT / "tests/seed_database.c"), *objects,
                           "-o", str(harness), "-lm", "-lnsl", "-lssl", "-lcrypt", "-lcrypto"], self.source)
         try:
-            output = self.run_command([str(harness)], instance)
+            output = self.run_command([str(harness), str(programs)], instance)
         except AssertionError as error:
             logs = "\n".join(path.read_text(errors="replace")[-8000:]
                              for path in sorted((instance / "logs").glob("*")))
             raise AssertionError(f"{error}\nServer logs:\n{logs}") from None
         self.assertIn("lsedit passed", output)
+
+    def test_native_loader_sanity_compilation_and_commands(self):
+        self.check_native_seed("seed.example.yaml", 10)
+
+    def test_extended_native_loader_sanity_compilation_and_commands(self):
+        self.check_native_seed("seed.extended.yaml", 33)
 
     def test_additional_object_payloads_locks_and_numbering_holes(self):
         document = {

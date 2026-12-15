@@ -569,8 +569,8 @@ class Seed:
         for name, record in sorted(macros.items()):
             path = "macros." + name
             line(name, path, True)
-            if not re.fullmatch(r"[a-z0-9_][a-z0-9_.-]*", name):
-                fail(path, "macro names must be lowercase ASCII words without a leading dot")
+            if not re.fullmatch(r"[!-~]+", name) or name != name.lower():
+                fail(path, "macro names must be lowercase printable ASCII without whitespace")
             mapping(record, path, {"owner", "definition"}, {"owner", "definition"})
             owner = self.ref(record["owner"], path + ".owner", {"player"})
             definition = self.remap(line(record["definition"], path + ".definition"),

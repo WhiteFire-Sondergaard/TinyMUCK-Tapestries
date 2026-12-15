@@ -79,10 +79,22 @@ names and guest-exclusion lock, and the program's WIZARD/MUCKER2 flags.
 The [seed example](../seed.example.yaml) supplies registration declarations
 and command exits. The curated [metadata catalog](library-metadata.yaml)
 preserves the definitions and configuration needed to extend that example.
-The minimal seed incorporates the selected programs' definitions and flags.
-The native integration test compiles all ten included programs and exercises
-both commands, including saving a list with `lsedit`. The larger collection
-remains available for a separate, future extended seed.
+The [minimal seed](../seed.example.yaml) incorporates its selected programs'
+definitions and flags. The [extended seed](../seed.extended.yaml) incorporates
+all 33 collected programs and all 46 retained global macros, including all
+registrations and inherited definitions. It is a standalone seed, not a runtime
+include of the metadata catalog. All programs and macros are owned by the new
+administrator; no production player objects are imported.
+
+The guild program additionally refers to `#111113`, a data store rather than
+another program. The extended seed deliberately supplies a fresh, empty
+administrator-owned Guild Data thing for that reference, not a copy of
+production guild state. No additional command exits are inferred from the
+library inventory.
+
+The native integration tests compile every included program in both seeds and
+exercise the starter commands, including saving a list with `lsedit`. They also
+execute the extended player-matching and leading-space helpers.
 
 ### Curated metadata
 
@@ -123,7 +135,9 @@ to reproduce production identities or grant every program the same privileges.
 ### Installation caveats
 
 **This is a source collection, not an installed database.** The macros and MUF
-texts still contain their original dbrefs and registrations; importing them
-into a new database requires assigning objects and updating those references.
-Dependencies called by the copied programs themselves were not recursively
-collected.
+texts still contain their original dbrefs and registrations. Use the
+[seed generator](../README.md#generating-a-fresh-instance) to assign objects,
+install properties/registrations, and remap references. The extended seed
+resolves all statically discovered dependencies and passes actual-server
+compilation; this does not reconstruct production application state or prove
+every dynamic call or optional application configuration.
