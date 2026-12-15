@@ -2,14 +2,17 @@
 """Control a TinyMUCK instance using local INI defaults and CLI overrides."""
 
 import argparse
+import calendar
 import configparser
 import ctypes
 import ctypes.util
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import fcntl
 import getpass
+import gzip
+import json
 import os
 from pathlib import Path
 import re
@@ -17,6 +20,7 @@ import shlex
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tarfile
@@ -47,6 +51,19 @@ class ControlError(Exception):
 
 
 @dataclass(frozen=True)
+class LogPolicy:
+    name: str
+    path: str
+    interval: str
+    retention: str
+    max_size: int
+    keep: int
+    compress: bool
+    mode: str
+    enabled: bool
+
+
+@dataclass(frozen=True)
 class Settings:
     root: Path
     binary: Path
@@ -58,11 +75,12 @@ class Settings:
     backup_dir: Path
     timeout: float
     test: bool
+    logs: tuple[LogPolicy, ...] = ()
 
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("command", choices=("start", "restart", "stop", "status", "backup", "password-reset"))
+    result.add_argument("command", choices=("start", "restart", "stop", "status", "backup", "password-reset", "rotate-logs"))
     result.add_argument("username", nargs="?", help="player name for password-reset")
     result.add_argument("--config", type=Path, default=Path(__file__).resolve().with_name("muckctl.ini"))
     for name in ("game-dir", "binary", "db-in", "db-out", "db-old", "backup-dir", "test-dir"):
@@ -73,7 +91,72 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--test", action="store_true", help="operate in an isolated test directory")
     result.add_argument("--dry-run", action="store_true", help="check/print the plan without database changes or launching")
     result.add_argument("--label", default="", help="optional backup filename label")
+    result.add_argument("--log", action="append", dest="logs", help="select a configured log name for rotate-logs (repeatable)")
+    result.add_argument("--force", action="store_true", help="rotate enabled selected logs even if not due; never bypass offline safety")
     return result
+
+
+def retention_age(value: str) -> tuple[int, str]:
+    if value == "forever":
+        return 0, "months"
+    match = re.fullmatch(r"([1-9][0-9]*)(day|month|year)s?", value)
+    if not match:
+        raise ControlError("Log retention must be forever or a positive number of days, months, or years (e.g. 3months)")
+    count, unit = int(match[1]), match[2]
+    if count > 10000:
+        raise ControlError("Log retention is limited to 10000 units")
+    return (count * 12 if unit == "year" else count), ("days" if unit == "day" else "months")
+
+
+def log_policies(config: configparser.ConfigParser) -> tuple[LogPolicy, ...]:
+    result = []
+    paths = set()
+    defaults = {"enabled": "true", "interval": "monthly", "retention": "1year",
+                "max_size": "0", "keep": "0", "compress": "false", "mode": "reopen"}
+    for section in config.sections():
+        if section == "muck":
+            continue
+        name = section.removeprefix("log:")
+        if not section.startswith("log:") or not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
+            raise ControlError(f"Unknown configuration section: {section}")
+        values = {**defaults, **config[section]}
+        if set(values) - (set(defaults) | {"path"}) or "path" not in values:
+            raise ControlError(f"[{section}] requires path and only supports enabled, interval, retention, max_size, keep, compress, mode")
+        path = Path(values["path"])
+        if (any(ord(char) < 32 for char in values["path"]) or path.is_absolute()
+                or len(path.parts) < 2 or path.parts[0] != "logs"
+                or ".." in path.parts or path.parts[1] in ("archive", ".muckctl-rotation.json")):
+            raise ControlError(f"[{section}] path must be a file under logs/, outside logs/archive and the rotation state")
+        if str(path) in paths:
+            raise ControlError(f"Duplicate log path: {path}")
+        paths.add(str(path))
+        interval = values["interval"].lower()
+        if interval not in ("none", "startup", "daily", "weekly", "monthly", "quarterly", "yearly"):
+            raise ControlError(f"[{section}] interval must be none, startup, daily, weekly, monthly, quarterly, or yearly")
+        retention = values["retention"].lower().replace(" ", "")
+        retention_age(retention)
+        size = re.fullmatch(r"([0-9]+)\s*(B|KiB|MiB|GiB)?", values["max_size"], re.IGNORECASE)
+        if not size:
+            raise ControlError(f"[{section}] max_size must be bytes or use KiB/MiB/GiB; 0 disables the size limit")
+        max_size = int(size[1]) * {"b": 1, "kib": 1024, "mib": 1024**2, "gib": 1024**3}[(size[2] or "B").lower()]
+        if not re.fullmatch(r"[0-9]+", values["keep"]):
+            raise ControlError(f"[{section}] keep must be a nonnegative archive count; 0 is unlimited")
+        mode = values["mode"].lower()
+        if str(path) in ("logs/stdouterr.log", "logs/netmuck", "logs/netmuck.err"):
+            if "mode" in config[section] and mode != "offline":
+                raise ControlError(f"[{section}] held-open stdout/stderr logs require mode = offline")
+            mode = "offline"
+        if mode not in ("reopen", "offline"):
+            raise ControlError(f"[{section}] mode must be reopen or offline")
+        booleans = {}
+        for field in ("enabled", "compress"):
+            value = values[field].lower()
+            if value not in configparser.ConfigParser.BOOLEAN_STATES:
+                raise ControlError(f"[{section}] {field} must be a boolean")
+            booleans[field] = configparser.ConfigParser.BOOLEAN_STATES[value]
+        result.append(LogPolicy(name, str(path), interval, retention, max_size, int(values["keep"]),
+                                booleans["compress"], mode, booleans["enabled"]))
+    return tuple(result)
 
 
 def local_path(root: Path, value: str) -> Path:
@@ -89,8 +172,9 @@ def settings(args: argparse.Namespace) -> tuple[Settings, Path]:
         raise ControlError(f"Configuration file not found: {args.config}")
     with args.config.open() as stream:
         config.read_file(stream)
-    if config.sections() != ["muck"]:
-        raise ControlError("Configuration must contain exactly one [muck] section")
+    if "muck" not in config:
+        raise ControlError("Configuration must contain a [muck] section")
+    logs = log_policies(config)
     values = dict(DEFAULTS)
     for key, value in config["muck"].items():
         if key not in values:
@@ -125,7 +209,7 @@ def settings(args: argparse.Namespace) -> tuple[Settings, Path]:
     if args.test and args.db_out is not None:
         raise ControlError("Test output is fixed at data/std-db.test; do not supply --db-out")
     result = Settings(root, (root / values["binary"]).resolve(), *paths, ports, server_args,
-                      (root / values["backup_dir"]).resolve(), timeout, args.test)
+                      (root / values["backup_dir"]).resolve(), timeout, args.test, logs)
     return result, test_root
 
 
@@ -168,6 +252,281 @@ def running_pid(settings: Settings) -> int | None:
     if cwd != settings.root or (executable != settings.binary and os.fsencode(settings.binary) not in command):
         raise ControlError(f"PID {pid} does not belong to this MUCK; refusing to signal or overwrite it")
     return pid
+
+
+def log_file(root: Path, relative: str) -> Path:
+    path = root
+    parts = Path(relative).parts
+    for index, part in enumerate(parts):
+        path /= part
+        if path.is_symlink():
+            raise ControlError(f"Log rotation refuses symlinks: {path}")
+        if index < len(parts) - 1 and path.exists() and not path.is_dir():
+            raise ControlError(f"Log rotation requires a directory: {path}")
+    if path.exists() and not path.is_file():
+        raise ControlError(f"Log rotation requires a regular file: {path}")
+    return path
+
+
+def log_users(settings: Settings) -> tuple[bool, set[tuple[int, int]]]:
+    """Inspect instance processes and their children, including inherited descriptors."""
+    server_pid = running_pid(settings)
+    running = server_pid is not None
+    selected = {os.getpid()}
+    if server_pid is not None:
+        selected.add(server_pid)
+    processes = {}
+    opened = set()
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        pid = int(proc.name)
+        try:
+            if os.geteuid() != 0 and proc.stat().st_uid != os.geteuid():
+                continue
+            parent = int((proc / "stat").read_text().rsplit(") ", 1)[1].split()[1])
+            command = (proc / "cmdline").read_bytes().split(b"\0")
+            server_command = bool(command[0]) and (
+                os.fsencode(settings.binary) in command
+                or Path(os.fsdecode(command[0])).name == settings.binary.name)
+            try:
+                cwd = (proc / "cwd").resolve(strict=True)
+            except PermissionError as error:
+                if server_command and pid != os.getpid():
+                    raise ControlError(f"Cannot verify possible MUCK process {pid}; log rotation refused") from error
+                cwd = None
+            if cwd == settings.root:
+                selected.add(pid)
+            if pid != os.getpid() and server_command and cwd == settings.root:
+                running = True
+            processes[pid] = proc, parent
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    while True:
+        children = {pid for pid, (_, parent) in processes.items() if parent in selected}
+        if children <= selected:
+            break
+        selected.update(children)
+    for pid in selected & processes.keys():
+        proc, _ = processes[pid]
+        try:
+            for descriptor in (proc / "fd").iterdir():
+                try:
+                    info = descriptor.stat()
+                except FileNotFoundError:
+                    continue
+                opened.add((info.st_dev, info.st_ino))
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    return running, opened
+
+
+def log_period(value: datetime, interval: str) -> tuple[int, ...]:
+    local = value.astimezone()
+    if interval == "daily":
+        return local.year, local.month, local.day
+    if interval == "weekly":
+        return tuple(local.isocalendar()[:2])
+    if interval == "monthly":
+        return local.year, local.month
+    if interval == "quarterly":
+        return local.year, (local.month - 1) // 3
+    return (local.year,)
+
+
+def retention_cutoff(now: datetime, retention: str) -> datetime | None:
+    count, unit = retention_age(retention)
+    if not count:
+        return None
+    local = now.astimezone().replace(tzinfo=None)
+    if unit == "days":
+        return (local - timedelta(days=count)).astimezone()
+    year, month = divmod(local.year * 12 + local.month - 1 - count, 12)
+    if year < 1:
+        return datetime.min.replace(tzinfo=timezone.utc)
+    return local.replace(year=year, month=month + 1,
+                         day=min(local.day, calendar.monthrange(year, month + 1)[1])).astimezone()
+
+
+def log_archives(settings: Settings, policy: LogPolicy) -> list[tuple[datetime, Path]]:
+    directory = settings.root / "logs/archive" / policy.name
+    for parent in (settings.root / "logs", directory.parent, directory):
+        if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+            raise ControlError(f"Unsafe log archive directory: {parent}")
+    result = []
+    if directory.exists():
+        if directory.stat().st_mode & 0o077:
+            raise ControlError(f"Log archive directory must be private (mode 0700): {directory}")
+        pattern = re.compile(re.escape(Path(policy.path).name)
+                             + r"\.(\d{8}T\d{12}Z)\.[A-Za-z0-9_-]+\.log(?:\.gz)?")
+        for path in directory.iterdir():
+            match = pattern.fullmatch(path.name)
+            if match:
+                if path.is_symlink() or not path.is_file():
+                    raise ControlError(f"Unsafe log archive: {path}")
+                stamp = datetime.strptime(match[1], "%Y%m%dT%H%M%S%fZ").replace(tzinfo=timezone.utc)
+                result.append((stamp, path))
+    return sorted(result, reverse=True)
+
+
+def rotation_state(settings: Settings) -> dict:
+    path = log_file(settings.root, "logs/.muckctl-rotation.json")
+    if not path.exists():
+        return {"version": 1, "files": {}}
+    try:
+        state = json.loads(path.read_text())
+    except json.JSONDecodeError as error:
+        raise ControlError(f"Invalid log rotation state {path}: {error.msg}") from error
+    if (not isinstance(state, dict) or set(state) != {"version", "files"}
+            or type(state["version"]) is not int or state["version"] != 1
+            or not isinstance(state["files"], dict)):
+        raise ControlError(f"Invalid log rotation state: {path}")
+    for record in state["files"].values():
+        if (not isinstance(record, dict) or set(record) != {"path", "since", "pending"}
+                or not isinstance(record["path"], str) or not isinstance(record["since"], str)
+                or type(record["pending"]) is not bool):
+            raise ControlError(f"Invalid log rotation state entry: {path}")
+        if datetime.fromisoformat(record["since"]).tzinfo is None:
+            raise ControlError(f"Log rotation state timestamps must include a timezone: {path}")
+    return state
+
+
+def save_rotation_state(settings: Settings, state: dict) -> None:
+    target = log_file(settings.root, "logs/.muckctl-rotation.json")
+    with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".rotation-", delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write((json.dumps(state, indent=2, sort_keys=True) + "\n").encode())
+            stream.flush()
+            os.fsync(stream.fileno())
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def rotate_log(settings: Settings, policy: LogPolicy, path: Path, now: datetime) -> None:
+    before = path.stat()
+    directory = settings.root / "logs/archive" / policy.name
+    prefix = path.name + "." + now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "."
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".rotation-log-", delete=False) as stream:
+        replacement = Path(stream.name)
+        archive = None
+        moved = False
+        try:
+            if os.geteuid() == 0:
+                os.fchown(stream.fileno(), before.st_uid, before.st_gid)
+            os.fchmod(stream.fileno(), stat.S_IMODE(before.st_mode) & 0o777)
+            current = log_file(settings.root, policy.path).stat()
+            if (current.st_dev, current.st_ino) != (before.st_dev, before.st_ino):
+                raise ControlError(f"Log changed identity during rotation: {path}")
+            directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+            fd, filename = tempfile.mkstemp(dir=directory, prefix=prefix, suffix=".log")
+            archive = Path(filename)
+            os.close(fd)
+            print(f"Rotating {policy.name}: {path} -> {archive}")
+            path.replace(archive)
+            moved = True
+            try:
+                os.link(replacement, path)
+            except FileExistsError:
+                log_file(settings.root, policy.path).stat()
+                print(f"{policy.name}: server recreated the log during rotation; preserving that replacement")
+        finally:
+            replacement.unlink(missing_ok=True)
+            if archive is not None and not moved:
+                archive.unlink(missing_ok=True)
+
+
+def compress_log(path: Path) -> None:
+    before = path.stat()
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".rotation-gzip-", delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            with path.open("rb") as source, gzip.GzipFile(filename="", fileobj=stream, mode="wb", mtime=0) as compressed:
+                shutil.copyfileobj(source, compressed)
+            stream.flush()
+            os.fsync(stream.fileno())
+            after = path.stat()
+            if ((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                    != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+                raise ControlError(f"Archive changed during compression; original preserved: {path}")
+            os.link(temporary, Path(str(path) + ".gz"))
+            path.unlink()
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def rotate_logs(settings: Settings, names: list[str] | None = None, force: bool = False,
+                dry_run: bool = False, automatic: bool = False, now: datetime | None = None) -> None:
+    known = {policy.name for policy in settings.logs}
+    if names and set(names) - known:
+        raise ControlError("Unknown log policies: " + ", ".join(sorted(set(names) - known)))
+    policies = [policy for policy in settings.logs if (names is None or policy.name in names) and policy.enabled]
+    if not policies:
+        if not automatic:
+            print("No selected log rotation policies are enabled; configure [log:...] sections")
+        return
+    now = now or datetime.now().astimezone()
+    state = rotation_state(settings)
+    plans = []
+    for policy in policies:
+        path = log_file(settings.root, policy.path)
+        archives = log_archives(settings, policy)
+        record = state["files"].get(policy.name)
+        if record and record["path"] != policy.path:
+            raise ControlError(f"Log policy {policy.name} changed path; use a new policy name to keep archive histories separate")
+        plans.append((policy, path, archives, record))
+    running, opened = log_users(settings)
+    planned_rotations = set()
+    for policy, path, archives, record in plans:
+        if not path.exists():
+            print(f"{policy.name}: log is not present; checking existing archives only")
+            continue
+        info = path.stat()
+        baseline = (datetime.fromisoformat(record["since"]) if record else
+                    datetime.fromtimestamp(info.st_mtime, timezone.utc))
+        if archives:
+            baseline = max(baseline, archives[0][0])
+        due = force or bool(record and record["pending"]) or (policy.max_size > 0 and info.st_size >= policy.max_size)
+        due |= policy.interval == "startup" and automatic
+        due |= policy.interval not in ("none", "startup") and log_period(now, policy.interval) > log_period(baseline, policy.interval)
+        pending = False
+        if info.st_size and due:
+            if policy.mode == "offline" and (running or (info.st_dev, info.st_ino) in opened):
+                print(f"{policy.name}: rotation deferred until offline; held-open log will not be renamed")
+                pending = True
+            elif dry_run:
+                print(f"Would rotate {policy.name}: {path}")
+                planned_rotations.add(policy.name)
+                continue
+            else:
+                rotate_log(settings, policy, path, now)
+                baseline = now
+        elif not automatic:
+            print(f"{policy.name}: {'empty' if not info.st_size else 'not due'}")
+        state["files"][policy.name] = {"path": policy.path, "since": baseline.astimezone(timezone.utc).isoformat(),
+                                      "pending": pending}
+        if not dry_run:
+            save_rotation_state(settings, state)
+    _, opened = log_users(settings)
+    for policy in policies:
+        cutoff = retention_cutoff(now, policy.retention)
+        for index, (stamp, archive) in enumerate(log_archives(settings, policy)):
+            info = archive.stat()
+            position = index + (policy.name in planned_rotations)
+            expired = (cutoff is not None and stamp < cutoff) or (policy.keep > 0 and position >= policy.keep)
+            if (info.st_dev, info.st_ino) in opened:
+                if expired or (policy.compress and archive.suffix != ".gz"):
+                    print(f"{policy.name}: archive maintenance deferred while open: {archive}")
+                continue
+            if expired:
+                print(f"{'Would remove' if dry_run else 'Removing'} expired {policy.name} archive: {archive}")
+                if not dry_run:
+                    archive.unlink()
+            elif policy.compress and archive.suffix != ".gz":
+                print(f"{'Would compress' if dry_run else 'Compressing'} {policy.name} archive: {archive}")
+                if not dry_run:
+                    compress_log(archive)
 
 
 def complete_length(path: Path) -> tuple[int, int]:
@@ -282,6 +641,13 @@ def snapshot(settings: Settings, destination: Path) -> Settings:
         "ports": " ".join(result.ports), "server_args": shlex.join(result.server_args),
         "backup_dir": str(result.backup_dir), "timeout": str(result.timeout),
     }
+    for policy in result.logs:
+        config["log:" + policy.name] = {
+            "path": policy.path, "enabled": str(policy.enabled).lower(),
+            "interval": policy.interval, "retention": policy.retention,
+            "max_size": str(policy.max_size), "keep": str(policy.keep),
+            "compress": str(policy.compress).lower(), "mode": policy.mode,
+        }
     with (destination / "muckctl.ini").open("w") as stream:
         config.write(stream)
     return result
@@ -319,6 +685,7 @@ def start(settings: Settings) -> None:
             listener.close()
     recover(settings)
     (settings.root / "logs").mkdir(exist_ok=True)
+    rotate_logs(settings, automatic=True)
     (settings.root / "netmuck.pid").unlink(missing_ok=True)
     command = [str(settings.binary), *settings.server_args, "--", str(settings.db_in), str(settings.db_out), *settings.ports]
     print("Launching:", shlex.join(command))
@@ -582,6 +949,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if (args.command == "password-reset") != (args.username is not None):
             raise ControlError("Supply a player name only for password-reset")
+        if args.command != "rotate-logs" and (args.logs is not None or args.force):
+            raise ControlError("--log and --force are only supported by rotate-logs")
         os.umask(0o077)
         live, test_root = settings(args)
         current = live
@@ -593,7 +962,7 @@ def main(argv: list[str] | None = None) -> int:
                 current = replace(current, ports=live.ports)
             if args.server_arg is not None:
                 current = replace(current, server_args=live.server_args)
-        if args.dry_run and args.command != "password-reset":
+        if args.dry_run and args.command not in ("password-reset", "rotate-logs"):
             plan_root = test_root if args.test else current.root
             plan_input = plan_root / current.db_in.relative_to(current.root)
             plan_output = plan_root / "data/std-db.test" if args.test else current.db_out
@@ -605,6 +974,9 @@ def main(argv: list[str] | None = None) -> int:
             with locked(live.root):
                 current = snapshot(live, test_root)
         with locked(current.root):
+            if args.command == "rotate-logs":
+                rotate_logs(current, args.logs, args.force, args.dry_run)
+                return 0
             if args.command == "password-reset":
                 password_reset(current, args.username, args.dry_run)
                 return 0

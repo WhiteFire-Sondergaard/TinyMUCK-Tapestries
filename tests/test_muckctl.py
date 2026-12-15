@@ -1,7 +1,10 @@
 import contextlib
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+import gzip
 import importlib.util
 import io
+import os
 from pathlib import Path
 import socket
 import shutil
@@ -93,6 +96,297 @@ class ControlTests(unittest.TestCase):
     def command(self, *args):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return ctl.main([*args, "--config", str(self.config)])
+
+    def configure_rotation(self, sections):
+        (self.root / "logs").mkdir(exist_ok=True)
+        self.config.write_text("[muck]\nports = 4201\n" + sections)
+        return ctl.settings(ctl.parser().parse_args(["rotate-logs", "--config", str(self.config)]))[0]
+
+    def archive(self, name, basename, when, content=b"old archive"):
+        directory = self.root / "logs/archive" / name
+        directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+        stamp = when.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        path = directory / f"{basename}.{stamp}.test.log"
+        path.write_bytes(content)
+        return path
+
+    def launch(self, settings):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "start", "--config", str(self.config),
+             "--ports", *settings.ports, "--timeout", str(settings.timeout)],
+            capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_calendar_rotation_tracks_period_not_live_file_mtime(self):
+        settings = self.configure_rotation(
+            "[log:commands]\npath = logs/commands\ninterval = daily\nretention = 3months\n")
+        log = self.root / "logs/commands"
+        log.write_bytes(b"first day")
+        first = datetime(2026, 12, 15, 12).astimezone()
+        yesterday = first - timedelta(days=1)
+        os.utime(log, (yesterday.timestamp(), yesterday.timestamp()))
+        ctl.rotate_logs(settings, now=first)
+        archives = ctl.log_archives(settings, settings.logs[0])
+        self.assertEqual(len(archives), 1)
+        self.assertEqual(archives[0][1].read_bytes(), b"first day")
+        self.assertEqual(log.read_bytes(), b"")
+        log.write_bytes(b"second day")
+        tomorrow = first + timedelta(days=1)
+        os.utime(log, (tomorrow.timestamp(), tomorrow.timestamp()))
+        ctl.rotate_logs(settings, now=first)
+        self.assertEqual(len(ctl.log_archives(settings, settings.logs[0])), 1)
+        ctl.rotate_logs(settings, now=tomorrow)
+        self.assertEqual(len(ctl.log_archives(settings, settings.logs[0])), 2)
+
+    def test_quarterly_status_retains_archives_forever(self):
+        settings = self.configure_rotation(
+            "[log:status]\npath = logs/status\ninterval = quarterly\nretention = forever\n")
+        old = self.archive("status", "status", datetime(2001, 1, 1).astimezone())
+        log = self.root / "logs/status"
+        log.write_text("status")
+        march = datetime(2026, 3, 31, 12).astimezone()
+        os.utime(log, (march.timestamp(), march.timestamp()))
+        ctl.rotate_logs(settings, now=datetime(2026, 4, 1, 12).astimezone())
+        log.write_text("more status")
+        ctl.rotate_logs(settings, now=datetime(2026, 6, 30, 12).astimezone())
+        self.assertEqual(len(ctl.log_archives(settings, settings.logs[0])), 2)
+        ctl.rotate_logs(settings, now=datetime(2026, 7, 1, 12).astimezone())
+        self.assertEqual(len(ctl.log_archives(settings, settings.logs[0])), 3)
+        self.assertTrue(old.exists())
+
+    def test_calendar_month_retention_and_leap_year_clamping(self):
+        now = datetime(2026, 12, 31, 12).astimezone()
+        cutoff = ctl.retention_cutoff(now, "3months")
+        self.assertEqual((cutoff.year, cutoff.month, cutoff.day), (2026, 9, 30))
+        leap = ctl.retention_cutoff(datetime(2024, 2, 29, 12).astimezone(), "1year")
+        self.assertEqual((leap.year, leap.month, leap.day), (2023, 2, 28))
+        settings = self.configure_rotation(
+            "[log:commands]\npath = logs/commands\ninterval = daily\nretention = 3months\n")
+        expired = self.archive("commands", "commands", cutoff - timedelta(seconds=1))
+        retained = self.archive("commands", "commands", cutoff)
+        foreign = retained.parent / "unrelated.log"
+        foreign.write_bytes(b"not managed")
+        ctl.rotate_logs(settings, now=now)
+        self.assertFalse(expired.exists())
+        self.assertTrue(retained.exists())
+        self.assertTrue(foreign.exists())
+
+    def test_size_trigger_count_retention_and_compression_are_per_file(self):
+        settings = self.configure_rotation(
+            "[log:commands]\npath = logs/commands\ninterval = none\nmax_size = 4 B\n"
+            "retention = forever\nkeep = 2\ncompress = true\n"
+            "[log:status]\npath = logs/status\ninterval = quarterly\nretention = forever\n")
+        now = datetime.now().astimezone()
+        old = self.archive("commands", "commands", now - timedelta(days=2))
+        recent = self.archive("commands", "commands", now - timedelta(days=1))
+        log = self.root / "logs/commands"
+        log.write_bytes(b"1234")
+        (self.root / "logs/status").write_bytes(b"status untouched")
+        ctl.rotate_logs(settings, now=now)
+        self.assertFalse(old.exists())
+        self.assertTrue(Path(str(recent) + ".gz").exists())
+        archives = ctl.log_archives(settings, settings.logs[0])
+        self.assertEqual(len(archives), 2)
+        self.assertEqual(gzip.decompress(archives[0][1].read_bytes()), b"1234")
+        self.assertEqual((self.root / "logs/status").read_bytes(), b"status untouched")
+
+    def test_rotation_dry_run_and_disabled_policies_do_not_change_files(self):
+        settings = self.configure_rotation(
+            "[log:commands]\npath = logs/commands\ninterval = daily\nretention = forever\nkeep = 1\ncompress = true\n")
+        (self.root / "logs/commands").write_bytes(b"commands")
+        old = self.archive("commands", "commands", datetime(2001, 1, 1).astimezone())
+        before = {path: path.read_bytes() for path in (self.root / "logs").rglob("*") if path.is_file()}
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            ctl.rotate_logs(settings, force=True, dry_run=True)
+        self.assertIn("Would rotate commands", output.getvalue())
+        self.assertIn("Would remove", output.getvalue())
+        self.assertEqual(before, {path: path.read_bytes() for path in (self.root / "logs").rglob("*") if path.is_file()})
+        disabled = replace(settings, logs=(replace(settings.logs[0], enabled=False),))
+        ctl.rotate_logs(disabled, force=True)
+        self.assertTrue(old.exists())
+        self.assertFalse((self.root / "logs/.muckctl-rotation.json").exists())
+
+    def test_invalid_rotation_settings_fail_before_touching_logs(self):
+        for option in ("path = ../outside", "path = logs/archive/status",
+                       "path = logs/.muckctl-rotation.json", "interval = hourly",
+                       "retention = 0months", "keep = -1", "max_size = -10MiB",
+                       "compress = maybe", "typo = true", "mode = truncate"):
+            with self.subTest(option=option):
+                path = "" if option.startswith("path") else "path = logs/status\n"
+                self.config.write_text("[muck]\n[log:status]\n" + path + option + "\n")
+                self.assertEqual(self.command("rotate-logs", "--dry-run"), 1)
+        self.config.write_text("[muck]\n[log:stderr]\npath = logs/stdouterr.log\nmode = reopen\n")
+        self.assertEqual(self.command("rotate-logs", "--force"), 1)
+        self.config.write_text("[muck]\n[log:a]\npath = logs/status\n[log:b]\npath = logs/status\n")
+        self.assertEqual(self.command("rotate-logs"), 1)
+        self.config.write_text("[muck]\n")
+        self.assertEqual(self.command("start", "--force"), 1)
+        self.assertEqual(self.command("rotate-logs", "--log", "unknown"), 1)
+
+    def test_rotation_refuses_symlinks_and_corrupt_state(self):
+        settings = self.configure_rotation("[log:status]\npath = logs/status\n")
+        log = self.root / "logs/status"
+        log.symlink_to(self.settings.db_in)
+        self.assertEqual(self.command("rotate-logs", "--force"), 1)
+        self.assertEqual(self.settings.db_in.read_bytes(), DUMP)
+        log.unlink()
+        log.write_bytes(b"status")
+        state = self.root / "logs/.muckctl-rotation.json"
+        state.write_text("broken state")
+        self.assertEqual(self.command("rotate-logs", "--force"), 1)
+        self.assertEqual(log.read_bytes(), b"status")
+        self.assertEqual(state.read_text(), "broken state")
+        state.unlink()
+        directory = self.root / "logs/archive/status"
+        directory.mkdir(parents=True, mode=0o700)
+        target = directory / "status.20010101T000000000000Z.test.log"
+        target.symlink_to(self.settings.db_in)
+        with self.assertRaisesRegex(ctl.ControlError, "Unsafe log archive"):
+            ctl.rotate_logs(settings, force=True)
+        self.assertEqual(self.settings.db_in.read_bytes(), DUMP)
+
+    def test_online_rotation_keeps_inflight_writes_and_defers_compression(self):
+        settings = self.configure_rotation(
+            "[log:status]\npath = logs/status\ninterval = none\nmax_size = 1\nretention = forever\ncompress = true\n")
+        log = self.root / "logs/status"
+        log.write_bytes(b"head")
+        code = ("import sys; f=open('logs/status','ab'); print('ready',flush=True); "
+                "sys.stdin.read(1); f.write(b'tail'); f.close()")
+        with subprocess.Popen([sys.executable, "-c", code], cwd=self.root, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True) as process:
+            try:
+                self.assertEqual(process.stdout.readline().strip(), "ready")
+                ctl.rotate_logs(settings)
+                archive = ctl.log_archives(settings, settings.logs[0])[0][1]
+                self.assertEqual(archive.suffix, ".log")
+                self.assertEqual(log.read_bytes(), b"")
+                process.communicate("x", timeout=5)
+                self.assertEqual(process.returncode, 0)
+                self.assertEqual(archive.read_bytes(), b"headtail")
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait(timeout=5)
+        ctl.rotate_logs(settings)
+        self.assertFalse(archive.exists())
+        self.assertEqual(gzip.decompress(Path(str(archive) + ".gz").read_bytes()), b"headtail")
+
+    def test_open_archives_are_not_pruned_until_closed(self):
+        settings = self.configure_rotation(
+            "[log:status]\npath = logs/status\ninterval = none\nretention = 1year\n")
+        archive = self.archive("status", "status", datetime(2001, 1, 1).astimezone())
+        with archive.open("ab") as held:
+            ctl.rotate_logs(settings)
+            self.assertTrue(archive.exists())
+            held.write(b"late write")
+        ctl.rotate_logs(settings)
+        self.assertFalse(archive.exists())
+
+    def test_log_recreated_by_server_during_rotation_is_not_overwritten(self):
+        settings = self.configure_rotation("[log:status]\npath = logs/status\n")
+        log = self.root / "logs/status"
+        log.write_bytes(b"old status")
+        link = os.link
+        def reopen(source, destination):
+            if destination == log:
+                log.write_bytes(b"new status")
+            return link(source, destination)
+        with patch.object(ctl.os, "link", side_effect=reopen):
+            ctl.rotate_logs(settings, force=True)
+        self.assertEqual(log.read_bytes(), b"new status")
+        self.assertEqual(ctl.log_archives(settings, settings.logs[0])[0][1].read_bytes(), b"old status")
+
+    def test_rotation_preparation_failure_leaves_original_and_no_empty_archive(self):
+        settings = self.configure_rotation("[log:status]\npath = logs/status\n")
+        log = self.root / "logs/status"
+        log.write_bytes(b"status")
+        with patch.object(ctl.tempfile, "NamedTemporaryFile", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                ctl.rotate_logs(settings, force=True)
+        self.assertEqual(log.read_bytes(), b"status")
+        self.assertFalse(ctl.log_archives(settings, settings.logs[0]))
+        self.assertFalse((self.root / "logs/.muckctl-rotation.json").exists())
+
+    def test_archive_modified_during_compression_is_preserved(self):
+        archive = self.archive("status", "status", datetime(2001, 1, 1).astimezone())
+        copy = shutil.copyfileobj
+        def append_during_copy(source, destination):
+            copy(source, destination)
+            with archive.open("ab") as stream:
+                stream.write(b"late")
+        with patch.object(ctl.shutil, "copyfileobj", side_effect=append_during_copy):
+            with self.assertRaisesRegex(ctl.ControlError, "Archive changed during compression"):
+                ctl.compress_log(archive)
+        self.assertEqual(archive.read_bytes(), b"old archivelate")
+        self.assertEqual(list(archive.parent.iterdir()), [archive])
+
+    def test_held_stderr_waits_for_explicit_restart_even_without_pid_file(self):
+        settings = self.configure_rotation(
+            "[log:stderr]\npath = logs/stdouterr.log\ninterval = none\ncompress = true\n")
+        settings = replace(settings, ports=(free_port(),), timeout=5)
+        self.launch(settings)
+        pid = ctl.running_pid(settings)
+        log = self.root / "logs/stdouterr.log"
+        log.write_bytes(b"stderr preserved")
+        try:
+            (self.root / "netmuck.pid").unlink()
+            ctl.rotate_logs(settings, force=True, dry_run=True)
+            self.assertFalse((self.root / "logs/.muckctl-rotation.json").exists())
+            ctl.rotate_logs(settings, force=True)
+            self.assertEqual(log.read_bytes(), b"stderr preserved")
+            self.assertFalse(ctl.log_archives(settings, settings.logs[0]))
+        finally:
+            (self.root / "netmuck.pid").write_text(str(pid))
+            ctl.stop(settings)
+        self.launch(settings)
+        try:
+            archives = ctl.log_archives(settings, settings.logs[0])
+            self.assertEqual(len(archives), 1)
+            self.assertEqual(gzip.decompress(archives[0][1].read_bytes()), b"stderr preserved")
+        finally:
+            ctl.stop(settings)
+
+    def test_snapshot_preserves_policies_and_rotation_only_changes_test_logs(self):
+        settings = self.configure_rotation(
+            "[log:commands]\npath = logs/commands\ninterval = daily\nretention = 3months\ncompress = true\n")
+        (self.root / "logs/commands").write_bytes(b"live")
+        destination = self.root.with_name("game.test")
+        ctl.snapshot(settings, destination)
+        (destination / "logs/commands").write_bytes(b"test")
+        self.assertEqual(self.command("rotate-logs", "--test", "--log", "commands", "--force"), 0)
+        test = ctl.settings(ctl.parser().parse_args(
+            ["rotate-logs", "--config", str(destination / "muckctl.ini")]))[0]
+        self.assertEqual(test.logs, settings.logs)
+        archive = ctl.log_archives(test, test.logs[0])[0][1]
+        self.assertEqual(gzip.decompress(archive.read_bytes()), b"test")
+        self.assertEqual((self.root / "logs/commands").read_bytes(), b"live")
+        self.assertFalse((self.root / "logs/archive").exists())
+
+    def test_startup_policy_rotates_output_before_every_launch(self):
+        settings = self.configure_rotation(
+            "[log:stderr]\npath = logs/stdouterr.log\ninterval = startup\nretention = 1year\ncompress = true\n")
+        settings = replace(settings, ports=(free_port(),), timeout=5)
+        log = self.root / "logs/stdouterr.log"
+        log.write_bytes(b"before first launch")
+        self.launch(settings)
+        try:
+            archives = ctl.log_archives(settings, settings.logs[0])
+            self.assertEqual(len(archives), 1)
+            self.assertEqual(gzip.decompress(archives[0][1].read_bytes()), b"before first launch")
+            log.write_bytes(b"first launch output")
+            ctl.rotate_logs(settings)
+            self.assertEqual(len(ctl.log_archives(settings, settings.logs[0])), 1)
+            self.assertEqual(log.read_bytes(), b"first launch output")
+        finally:
+            ctl.stop(settings)
+        self.launch(settings)
+        try:
+            archives = ctl.log_archives(settings, settings.logs[0])
+            self.assertEqual(len(archives), 2)
+            self.assertEqual(gzip.decompress(archives[0][1].read_bytes()), b"first launch output")
+            self.assertEqual(log.read_bytes(), b"")
+        finally:
+            ctl.stop(settings)
 
     def test_config_overrides_and_test_ports_required(self):
         self.config.write_text("[muck]\nports = 4201\nserver_args = -wizonly\n")

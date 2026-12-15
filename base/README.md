@@ -151,6 +151,7 @@ python3 base/muckctl.py restart
 python3 base/muckctl.py stop
 python3 base/muckctl.py backup --label before-upgrade
 python3 base/muckctl.py password-reset SeedWizard
+python3 base/muckctl.py rotate-logs --dry-run
 ```
 
 Commands can be run from any directory. The default config is next to the
@@ -236,6 +237,106 @@ The server's existing in-game `@restart` passes numeric ports to `restart` and
 does not preserve TLS port prefixes or command-line server options. Prefer the
 control command for restarts when those settings matter.
 
+### Per-file log rotation
+
+Rotation is opt-in: [muckctl.ini](muckctl.ini) contains fully commented examples.
+Uncomment the sections you want, or add independent `[log:name]` policies.
+The examples rotate commands daily and retain three calendar months, rotate
+status quarterly without age/count deletion, and rotate other named logs monthly
+with one year of retention. Combined stdout/stderr rotates **before each server
+launch**, rather than trying to reopen an active stream.
+
+```ini
+[log:commands]
+path = logs/commands
+interval = daily
+retention = 3months
+max_size = 0
+keep = 0
+compress = true
+mode = reopen
+
+[log:stdouterr]
+path = logs/stdouterr.log
+interval = startup
+retention = 1year
+compress = true
+mode = offline
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `path` | Required file path under `logs/`, outside the archive/state paths; symlinks are refused. |
+| `enabled` | Defaults to `true`; set `false` to disable rotation and archive maintenance for this policy. |
+| `interval` | `none`, `startup`, `daily`, `weekly`, `monthly`, `quarterly`, or `yearly`; default `monthly`. |
+| `retention` | `forever` or a positive number of days/months/years, such as `3months`; default `1year`. |
+| `max_size` | Optional additional trigger, in bytes or `KiB`/`MiB`/`GiB`; default `0` disables it. |
+| `keep` | Maximum archive count, in addition to age retention; default `0` means unlimited. |
+| `compress` | Gzip closed retained archives; default `false`. |
+| `mode` | `reopen` for files opened/closed per write, or `offline` for held-open files. |
+
+```sh
+python3 base/muckctl.py rotate-logs --dry-run
+python3 base/muckctl.py rotate-logs
+python3 base/muckctl.py rotate-logs --log commands --log status
+python3 base/muckctl.py rotate-logs --log stdouterr --force
+python3 base/muckctl.py rotate-logs --test
+```
+
+`rotate-logs` checks due policies and maintains existing archives, including when
+an active log is empty or missing. `--log` is repeatable and selects policy names,
+not filenames. `--force` rotates nonempty enabled selected logs without waiting
+for an interval/size trigger, but **never bypasses offline safety**. Deferred
+offline rotations, including forced requests, are remembered for a later safe
+check. Neither option is accepted by other commands.
+
+`start` and `restart` check all enabled policies before opening the server's
+output stream and launching it. `startup` rotates at each such launch only;
+manual checks do not rotate it unless forced, size-triggered, or already pending.
+There is no background timer or automatic restart. For calendar rotation while
+the system stays up, schedule the command using cron, for example:
+
+```cron
+5 0 * * * /usr/bin/python3 /srv/muck/muckctl.py rotate-logs --config /srv/muck/muckctl.ini
+```
+
+Calendar intervals use local timezone boundaries, not elapsed 24-hour/30-day
+approximations. Weeks start Monday; quarters begin January, April, July, and
+October. Month/year retention uses calendar arithmetic, clamping unavailable
+days to the end of the destination month. Age is measured from an archive's
+rotation timestamp. Age and count limits both apply; `forever` with `keep = 0`
+retains all archives.
+
+The controller records each file's baseline in `logs/.muckctl-rotation.json`,
+so ongoing writes do not postpone rotation. On first observation only, it uses
+the active file's modification time because older history is unknown; use
+`--force` once if you want to archive existing logs immediately. Empty logs are
+not rotated. A dry run changes no log, archive, or rotation state, although the
+normal instance lock file may be created.
+
+Archives live in private `logs/archive/<policy-name>/` directories and have
+UTC timestamps plus unique suffixes. Only files matching that policy's archive
+naming scheme are maintained. Keep policy names/paths stable; a changed path
+requires a new name, leaving the old archive history alone. Test snapshots copy
+policies, but start with independent logs, archives, and state. Ordinary database
+backups do not include them.
+
+Named server logs reopen on each write, so they can be renamed online without
+copy/truncation. In-flight writes may finish in the renamed archive; compression
+and deletion are deferred while an inspected process still has that inode open.
+The controller checks instance processes, their children, and its own descriptors
+through Linux `/proc`. Unrelated inaccessible processes are excluded; inability
+to inspect a possible server or identified instance process aborts the operation.
+Run as the instance owner with access to its processes, and do not manually
+launch another server while a control command holds the advisory lock.
+
+The current controller combines stdout and stderr in `logs/stdouterr.log`;
+legacy detached builds also hold `logs/netmuck` and `logs/netmuck.err` open.
+These paths always require `offline` mode. Their examples use `startup`, so an
+old output log is archived before the new server opens it. If an old server or
+child still holds it open, rotation is explicitly deferred, never copy/truncated
+or forced by restarting the server.
+
 ### Offline password recovery
 
 ```sh
@@ -296,7 +397,5 @@ python3 -m unittest discover -s tests -p 'test_muckctl.py'
   successful backup.
 - [ ] systemd integration: service lifecycle, restart policy, and explicit
   coordination with the server's existing in-game restart behavior.
-- [ ] Log file rotation: rotation/retention for server logs, accounting for
-  open file descriptors so the server continues logging correctly.
 - [ ] Consider later export of selected objects/dependencies as a shareable
   extended seed; full-system backup/import is outside v1.
