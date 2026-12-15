@@ -1,17 +1,25 @@
+# TinyMUCK Tapestries
+
 This is the TinyMUCK server that Tapestries MUCK uses. It is based on the TinyMUCK FB server.
 
-Copyrights and Licenses vary from public domain to specific licenses with their own terms. 
-Please see individual files for more information. 
+## Copyrights and licenses
+
+Copyrights and licenses vary from public domain to specific licenses with their own terms.
+Please see individual files for more information.
 For my (WhiteFire's) contributions: Public domain.
 Because of the varied licenses GPL code can not sanely be added to the project.
+
+## Project status and building
 
 This version of the server is expected to be end of lifed for a new one in not quite near future. It is posted here to build in Lua to the Muck and a new security system for a transition period before the new server is complete.
 
 If you are trying to build this on anything other than a fairly modern Linux box, may god have mercy on your soul.
 
-There is no github Wiki because Tapestries has it's own wiki, see https://www.fur.com/tapestries .
+There is no GitHub Wiki because Tapestries has its own [wiki](https://www.fur.com/tapestries).
 
-./configure is BROKEN. It will ruin your Makefile at the very least. It's not been updated in years. Feel free to fix this. :3
+**`./configure` is BROKEN.** It will ruin your `Makefile` at the very least. It's not been updated in years. Feel free to fix this. :3
+
+## Logging and TLS errors
 
 Server and utility stderr messages include a local timestamp with UTC offset.
 TLS errors also include the descriptor, operation and OpenSSL error details.
@@ -19,11 +27,11 @@ Connection resets and timeouts are omitted when they are unambiguous socket
 errors; disconnects remain in the status log.
 Run the TLS error-handling regression tests with `sh tests/run_tls_errors.sh`.
 Run the stderr logging tests with `sh tests/run_stderr_log.sh`.
-Standalone utilities built manually must link `src/stderr_log.c`.
+Standalone utilities built manually must link [src/stderr_log.c](src/stderr_log.c).
 
-Formatting C and C++:
+## Formatting C and C++
 
-The root `.clang-format` uses WebKit as a base, four spaces, no column limit,
+The root [.clang-format](.clang-format) uses WebKit as a base, four spaces, no column limit,
 function braces on a new line, and control-statement braces on the same line.
 It preserves include order and asks clang-format to insert missing control
 statement braces. Brace insertion changes tokens and is not guaranteed to be
@@ -36,24 +44,32 @@ bundled version or configure `C_Cpp.clang_format_path` if necessary. Formatting
 on save is not enabled by these settings. From the repository root, preview a
 file without modifying it with:
 
-    clang-format --style=file src/game.c | diff -u src/game.c -
+```sh
+clang-format --style=file src/game.c | diff -u src/game.c -
+```
 
 Run `sh tests/run_clang_format.sh` to verify style discovery in the source,
 include, and test directories. When using stdin, pass `--assume-filename` with
 a path inside the project so clang-format searches the right directory.
 
-The formatting-only commit is listed in `.git-blame-ignore-revs` so GitHub
+The formatting-only commit is listed in [.git-blame-ignore-revs](.git-blame-ignore-revs) so GitHub
 blame can look past it. Enable the same behavior in your local clone with:
 
-    git config blame.ignoreRevsFile .git-blame-ignore-revs
+```sh
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
+## Password commands
 
 Wizard password commands accept an optional leading `#hash` argument:
 
-    @pcreate #hash playername=bcrypt_hash
-    @newpassword #hash playername=bcrypt_hash
+```text
+@pcreate #hash playername=bcrypt_hash
+@newpassword #hash playername=bcrypt_hash
+```
 
 These forms store the supplied hash without hashing it again. Only complete,
-canonical 60-character bcrypt hashes with a $2a$, $2b$, or $2y$ prefix and a cost
+canonical 60-character bcrypt hashes with a `$2a$`, `$2b$`, or `$2y$` prefix and a cost
 of 10 through 12 are accepted. Invalid hashes leave existing passwords unchanged
 and do not create players. Permissions are unchanged. Without `#hash`, passwords
 are still treated as plaintext and hashed by the server.
@@ -61,10 +77,10 @@ are still treated as plaintext and hashed by the server.
 The registration system must hash the original password directly with bcrypt
 (not a separate pre-hash), using a compatible prefix and cost. Hash validation
 checks the format, not whether it was generated from a particular password.
-Password arguments to @password, @newpassword, and @pcreate are replaced with
+Password arguments to `@password`, `@newpassword`, and `@pcreate` are replaced with
 `[Password Redacted]` in command, failed-command, and forced-command logs.
-For @password, both the old and new passwords are hidden. Player names and the
-optional #hash flag are retained for the other two commands. This also applies
+For `@password`, both the old and new passwords are hidden. Player names and the
+optional `#hash` flag are retained for the other two commands. This also applies
 to command abbreviations and wizard override forms.
 Protect hashes in transit and at rest. Redaction does not remove passwords or
 hashes from existing logs or from the registration system.

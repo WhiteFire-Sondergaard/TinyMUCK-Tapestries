@@ -1,0 +1,10 @@
+---------------
+   MUCK NEWS
+---------------
+ 
+Muck news file, news goes in here. Sections are defined by lines with ~ on them with the following line having the section name.
+
+~
+EXAMPLE
+
+Example section
