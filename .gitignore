@@ -10,3 +10,5 @@ topwords
 *.swp
 mssp.txt
 src/test/e2e/build-asan/
+base/backup.orig
+base/restart.orig
