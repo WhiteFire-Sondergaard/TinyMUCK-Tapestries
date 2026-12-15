@@ -309,7 +309,7 @@ def control_reply(packet: bytes, request_id: str, pid: int | None = None) -> Con
         raise ControlError("Invalid local control response framing")
     fields = packet[:-1].decode("ascii").split(" ", 6)
     if (len(fields) != 7 or fields[:3] != ["MUCKCTL", "1", request_id]
-            or fields[3] not in ("status", "shutdown", "backup", "query", "error")
+            or fields[3] not in ("status", "shutdown", "backup", "backup-filtered", "query", "error")
             or fields[4] not in ("accepted", "running", "completed", "failed")
             or not re.fullmatch(r"pid=[1-9][0-9]*", fields[5])):
         raise ControlError("Invalid or mismatched local control response")
@@ -370,7 +370,7 @@ def control_request(settings: Settings, verb: str, request_id: str | None = None
     request_id = request_id or uuid.uuid4().hex
     if not re.fullmatch(r"[0-9a-f]{32}", request_id):
         raise ControlError("Control request ID must be 32 lowercase hexadecimal characters")
-    if verb not in ("status", "shutdown", "backup", "query"):
+    if verb not in ("status", "shutdown", "backup", "backup-filtered", "query"):
         raise ControlError(f"Unsupported local control command: {verb}")
     deadline = time.monotonic() + (settings.timeout if timeout is None else timeout)
     try:
@@ -393,7 +393,7 @@ def control_request(settings: Settings, verb: str, request_id: str | None = None
                 reply = control_reply(packet, request_id, peer_pid)
                 if verb != "query" and reply.verb != verb:
                     raise ControlError("Control response command mismatch")
-                if verb not in ("shutdown", "backup") or reply.state in ("completed", "failed"):
+                if verb not in ("shutdown", "backup", "backup-filtered") or reply.state in ("completed", "failed"):
                     return reply
     except ControlUnavailable:
         raise
@@ -916,13 +916,54 @@ def backup_digest(stream: BinaryIO) -> str:
     return digest.hexdigest()
 
 
-def backup_members(root: Path, paths: set[Path]) -> dict[str, Path]:
+def backup_exclusions(root: Path) -> tuple[bytes, ...]:
+    path = root / "data/backup-excludes"
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return ()
+    except OSError as error:
+        raise ControlError(f"Cannot open backup exclusions {path}: {error}") from error
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+            raise ControlError(f"Backup exclusions must be a regular file of at most 64 KiB: {path}")
+        data = stream.read(65537)
+    if len(data) > 65536:
+        raise ControlError(f"Backup exclusions exceed 64 KiB: {path}")
+    patterns = []
+    path_max = os.pathconf(root, "PC_PATH_MAX")
+    for line in data.split(b"\n"):
+        line = line.removesuffix(b"\r")
+        if not line or line.startswith(b"#"):
+            continue
+        if (len(line) >= path_max or b"\0" in line or not line.startswith(b"data/")
+                or b".." in line or len(patterns) == 256):
+            raise ControlError(f"Invalid backup exclusion in {path}")
+        patterns.append(line)
+    return tuple(patterns)
+
+
+def backup_members(root: Path, paths: set[Path], patterns: tuple[bytes, ...] = (),
+                   protected: frozenset[Path] = frozenset()) -> dict[str, Path]:
     members = {}
+    fnmatch = None
+    if patterns:
+        fnmatch = ctypes.CDLL(None).fnmatch
+        fnmatch.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+        fnmatch.restype = ctypes.c_int
     def collect(path: Path) -> None:
         info = path.lstat()
+        name = path.relative_to(root).as_posix()
+        if not stat.S_ISDIR(info.st_mode) and path not in protected and fnmatch is not None:
+            for pattern in patterns:
+                matched = fnmatch(pattern, os.fsencode(name), 1)  # FNM_PATHNAME on Linux
+                if matched == 0:
+                    return
+                if matched != 1:  # FNM_NOMATCH
+                    raise ControlError(f"Cannot match backup exclusion against {path}: {matched}")
         if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)):
             raise ControlError(f"Backup refuses special files: {path}")
-        name = path.relative_to(root).as_posix()
         if name in members:
             return
         members[name] = path
@@ -993,12 +1034,14 @@ def backup(settings: Settings, label: str, resume: str | None = None) -> Path:
     request_id = resume if resume is not None else uuid.uuid4().hex
     stage = None
     source = settings.root
+    offline_patterns: tuple[bytes, ...] = ()
+    protected: frozenset[Path] = frozenset()
     if resume is not None:
         print(f"Resuming backup archive from snapshot: {request_id}")
     else:
         print(f"Requesting backup snapshot: {request_id}")
     try:
-        reply = control_request(settings, "query" if resume is not None else "backup",
+        reply = control_request(settings, "query" if resume is not None else "backup-filtered",
                                 request_id, timeout=settings.backup_timeout)
     except ControlTimeout as error:
         raise ControlTimeout(
@@ -1011,8 +1054,16 @@ def backup(settings: Settings, label: str, resume: str | None = None) -> Path:
         if running_pid(settings) is not None or log_users(settings)[0]:
             raise
         require_dump(settings.db_in)
+        offline_patterns = backup_exclusions(settings.root)
+        protected = frozenset((settings.db_in, settings.db_out, settings.db_old,
+                               Path(str(settings.db_out) + ".PANIC"),
+                               settings.root / "data/deltas-file", settings.root / "data/parmfile.cfg",
+                               settings.root / "data/backup-excludes"))
     else:
-        if reply.verb != "backup" or reply.state != "completed" or reply.detail != "snapshot-ready":
+        if resume is None and reply.state == "failed" and reply.detail == "unsupported-command":
+            raise ControlError("Server does not support filtered backup snapshots; "
+                               "upgrade the server before requesting a live backup")
+        if reply.verb not in ("backup", "backup-filtered") or reply.state != "completed" or reply.detail != "snapshot-ready":
             raise ControlError(f"Backup snapshot is not confirmed ready: "
                                f"{reply.verb} {reply.state} {reply.detail}; request {request_id}. "
                                f"Inspect run/backup-{request_id} and server logs")
@@ -1033,10 +1084,12 @@ def backup(settings: Settings, label: str, resume: str | None = None) -> Path:
                 staged[name].is_file() for name in ("database.db", "files/data/parmfile.cfg", "files/muf/macros")):
             raise ControlError(f"Incomplete backup snapshot: {stage}")
         require_dump(stage / "database.db")
-        for database in (settings.db_in, settings.db_out):
+        for database in (settings.db_in, settings.db_out, settings.db_old):
             copied = source / database.relative_to(settings.root)
-            copied.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-            shutil.copyfile(stage / "database.db", copied)
+            copied.unlink(missing_ok=True)
+        copied = source / settings.db_in.relative_to(settings.root)
+        copied.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        os.link(stage / "database.db", copied, follow_symlinks=False)
         for relative in (Path(str(settings.db_out.relative_to(settings.root)) + ".PANIC"),
                          Path("data/deltas-file"), Path("data/deltas-file.incomplete"), Path("muf/macros.PANIC")):
             (source / relative).unlink(missing_ok=True)
@@ -1051,7 +1104,7 @@ def backup(settings: Settings, label: str, resume: str | None = None) -> Path:
     paths = {source / path.relative_to(settings.root) for path in
              (settings.db_in, settings.db_out, settings.db_old, Path(str(settings.db_out) + ".PANIC"))}
     paths.update(source / name for name in ("data", "muf", "muckctl.py", "muckctl.ini", "restart", "backup"))
-    members = backup_members(source, paths)
+    members = backup_members(source, paths, offline_patterns, protected)
     expected = {}
     for name, path in members.items():
         if path.is_symlink():

@@ -59,7 +59,7 @@ control.listen()
 history = {}
 def answer(connection, request, verb, state, detail="ok"):
     packet = f"MUCKCTL 1 {request} {verb} {state} pid={os.getpid()} {detail}\\n"
-    if verb == "backup" and state in ("completed", "failed"):
+    if verb in ("backup", "backup-filtered") and state in ("completed", "failed"):
         history[request] = (verb, state, detail)
     try:
         connection.send(packet.encode())
@@ -77,7 +77,7 @@ while True:
             magic, version, request, verb = connection.recv(256).decode().split()
             if verb == "status":
                 answer(connection, request, verb, "completed", "ready capabilities=status,shutdown,backup,query")
-            elif verb == "backup":
+            elif verb in ("backup", "backup-filtered"):
                 answer(connection, request, verb, "accepted")
                 answer(connection, request, verb, "running")
                 if Path("backup-delay").exists():
@@ -572,15 +572,84 @@ class ControlTests(unittest.TestCase):
 
     def test_backup_contains_data_muf_and_control_files(self):
         (self.root / "data/std-db.new").write_bytes(DUMP)
+        (self.root / "data/std-db.testing.PANIC").write_bytes(DUMP)
+        (self.root / "data/std-db.old").write_bytes(DUMP)
+        (self.root / "data/std-db.new.PANIC").write_bytes(DUMP)
+        (self.root / "data/deltas-file").write_bytes(DELTA)
+        (self.root / "muf/macros.PANIC").write_text("recovery macros")
+        (self.root / "data/backup-excludes").write_text("data/std-db.*\n")
         (self.root / "muf/123.m").write_text("program")
         archive_path = ctl.backup(self.settings, "before-upgrade")
         with tarfile.open(archive_path) as archive:
-            self.assertTrue({"data/std-db.db", "data/std-db.new", "muf/macros", "muf/123.m", "muckctl.ini"} <= set(archive.getnames()))
+            self.assertTrue({"data/std-db.db", "data/std-db.new", "data/std-db.old",
+                             "data/std-db.new.PANIC", "data/deltas-file", "muf/macros.PANIC",
+                             "muf/macros", "muf/123.m", "muckctl.ini"} <= set(archive.getnames()))
+            self.assertNotIn("data/std-db.testing.PANIC", archive.getnames())
+            for name in ("restored-panic", "restored-delta"):
+                destination = self.root.parent / name
+                destination.mkdir()
+                archive.extractall(destination, filter="data")
+                if name == "restored-delta":
+                    (destination / "data/std-db.new.PANIC").unlink()
+                restored = replace(self.settings, root=destination,
+                                   db_in=destination / "data/std-db.db",
+                                   db_out=destination / "data/std-db.new",
+                                   db_old=destination / "data/std-db.old")
+                ctl.recover(restored)
+                self.assertEqual(restored.db_in.read_bytes(), DUMP if name == "restored-panic" else DUMP + DELTA)
+                if name == "restored-panic":
+                    self.assertEqual((destination / "muf/macros").read_text(), "recovery macros")
         self.assertEqual(self.settings.db_in.read_bytes(), DUMP)
         with self.assertRaises(ctl.ControlError):
             ctl.backup(self.settings, "../escape")
         with self.assertRaises(ctl.ControlError):
             ctl.backup(replace(self.settings, backup_dir=self.root / "data/backups"), "")
+
+    def test_offline_backup_exclusions_fail_closed_and_preserve_custom_recovery_paths(self):
+        data = self.root / "data"
+        custom = replace(self.settings, db_in=data / "custom.db",
+                         db_out=data / "custom.new", db_old=data / "custom.old")
+        for path in (custom.db_in, custom.db_out, custom.db_old, Path(str(custom.db_out) + ".PANIC")):
+            path.write_bytes(DUMP)
+        (data / "deltas-file").write_bytes(DELTA)
+        (data / "other.db").write_bytes(DUMP)
+        (data / "nested").mkdir()
+        (data / "nested/other.db").write_bytes(DUMP)
+        (data / "parmfile.cfg").write_text("parameters")
+        exclusions = data / "backup-excludes"
+        exclusions.write_text("data/*\n")
+        with tarfile.open(ctl.backup(custom, "")) as archive:
+            names = set(archive.getnames())
+            self.assertTrue({"data/custom.db", "data/custom.new", "data/custom.old",
+                             "data/custom.new.PANIC", "data/deltas-file",
+                             "data/parmfile.cfg", "data/backup-excludes",
+                             "data/nested/other.db"} <= names)
+            self.assertNotIn("data/other.db", names)
+        self.assertEqual((data / "other.db").read_bytes(), DUMP)
+        before = set(custom.backup_dir.iterdir())
+        for bad in (b"../outside\n", b"data/../../outside\n", b"muf/*\n", b"data/a\x00b\n", b"data/a\n" * 257):
+            with self.subTest(bad=bad[:25]):
+                exclusions.write_bytes(bad)
+                with self.assertRaises(ctl.ControlError):
+                    ctl.backup(custom, "")
+                self.assertEqual(set(custom.backup_dir.iterdir()), before)
+
+    def test_offline_backup_rejects_excluded_link_targets_and_symlinked_rules(self):
+        data = self.root / "data"
+        target = data / "retired.pem"
+        target.write_bytes(b"old key")
+        (data / "active.pem").symlink_to("retired.pem")
+        exclusions = data / "backup-excludes"
+        exclusions.write_text("data/retired.pem\n")
+        with self.assertRaisesRegex(ctl.ControlError, "target not included"):
+            ctl.backup(self.settings, "")
+        self.assertFalse(list(self.settings.backup_dir.iterdir()))
+        exclusions.unlink()
+        exclusions.symlink_to(target)
+        with self.assertRaisesRegex(ctl.ControlError, "Cannot open backup exclusions"):
+            ctl.backup(self.settings, "")
+        self.assertFalse(list(self.settings.backup_dir.iterdir()))
+        self.assertEqual(target.read_bytes(), b"old key")
 
     def test_live_backup_uses_frozen_sources_and_normalizes_recovery_files(self):
         settings = replace(self.settings, ports=(free_port(),), timeout=5)
@@ -602,6 +671,7 @@ class ControlTests(unittest.TestCase):
             with tarfile.open(result) as archive:
                 self.assertEqual(archive.extractfile("muf/123.m").read(), b"before snapshot")
                 self.assertEqual(archive.extractfile("data/std-db.db").read(), b"checkpoint\n***END OF DUMP***\n")
+                self.assertNotIn("data/std-db.new", archive.getnames())
                 self.assertNotIn("data/deltas-file", archive.getnames())
                 self.assertFalse(any("PANIC" in name or name.startswith("run/") for name in archive.getnames()))
             self.assertEqual(result.stat().st_mode & 0o777, 0o600)
@@ -630,6 +700,15 @@ class ControlTests(unittest.TestCase):
                 ctl.backup(self.settings, "")
         self.assertFalse(list(self.settings.backup_dir.glob("*.tar.bz2")))
 
+    def test_backup_rejects_older_server_without_unfiltered_fallback(self):
+        reply = ctl.ControlReply("a" * 32, "backup-filtered", "failed", 123, "unsupported-command")
+        with patch.object(ctl, "control_request", return_value=reply) as request:
+            with self.assertRaisesRegex(ctl.ControlError, "upgrade the server"):
+                ctl.backup(self.settings, "")
+            self.assertEqual(request.call_count, 1)
+            self.assertEqual(request.call_args.args[1], "backup-filtered")
+        self.assertFalse(list(self.settings.backup_dir.glob("*.tar.bz2")))
+
     def test_delayed_snapshot_can_be_resumed_without_another_checkpoint(self):
         settings = replace(self.settings, ports=(free_port(),), timeout=5, backup_timeout=0.025)
         self.launch(settings)
@@ -644,7 +723,7 @@ class ControlTests(unittest.TestCase):
                 self.assertFalse(list(settings.backup_dir.glob("*.tar.bz2")))
                 resumed = replace(settings, backup_timeout=5)
                 archive_path = ctl.backup(resumed, "resumed", resume=request_id)
-                self.assertEqual([call.args[1] for call in request.call_args_list], ["backup", "query"])
+                self.assertEqual([call.args[1] for call in request.call_args_list], ["backup-filtered", "query"])
                 self.assertEqual(request.call_args_list[0].kwargs["timeout"], 0.025)
                 self.assertEqual(request.call_args_list[1].kwargs["timeout"], 5)
             self.assertTrue(archive_path.is_file())

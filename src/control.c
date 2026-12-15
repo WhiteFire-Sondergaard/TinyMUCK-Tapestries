@@ -263,9 +263,9 @@ static void command(int fd)
         result.detail = "unknown-request";
     } else if (!strcmp(verb, "status")) {
         result.state = "completed";
-        result.detail = shutdown_flag ? "shutting-down capabilities=status,shutdown,backup,query"
-                                      : "ready capabilities=status,shutdown,backup,query";
-    } else if (!strcmp(verb, "backup")) {
+        result.detail = shutdown_flag ? "shutting-down capabilities=status,shutdown,backup,query,backup-filter-v1"
+                                      : "ready capabilities=status,shutdown,backup,query,backup-filter-v1";
+    } else if (!strcmp(verb, "backup") || !strcmp(verb, "backup-filtered")) {
         struct control_job* job = find_job(id);
         if (job) {
             if (strcmp(job->verb, verb)) {

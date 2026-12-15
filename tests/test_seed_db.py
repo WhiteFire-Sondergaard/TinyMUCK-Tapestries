@@ -1,4 +1,5 @@
 import copy
+from dataclasses import replace
 import io
 import json
 import os
@@ -724,6 +725,11 @@ class SeedServerTests(unittest.TestCase):
         data = settings.db_in.read_bytes()
         begin, end, newline = muckctl.password_field(io.BytesIO(data), "SeedWizard")
         settings.db_in.write_bytes(data[:begin] + muckctl.hash_password(password) + newline + data[end:])
+        exclusions = settings.root / "data/backup-excludes"
+        exclusions.write_text("# Old database copies\ndata/std-db.*\n")
+        for suffix in ("old", "new.compressed", "new.decompressed", "testing", "testing.PANIC"):
+            (settings.root / ("data/std-db." + suffix)).write_bytes(("old " + suffix).encode())
+        (settings.root / "data/important.txt").write_text("keep this")
         process = self.native_process(settings)
         with socket.create_connection(("127.0.0.1", int(settings.ports[0])), timeout=5) as player:
             player.sendall(f"connect SeedWizard {password}\n@tune backup_mesg=BACKUP-START\n".encode())
@@ -743,6 +749,12 @@ class SeedServerTests(unittest.TestCase):
             open_archive = tarfile.open
             def while_archiving(*args, **kwargs):
                 if len(args) > 1 and args[1] == "w:bz2":
+                    stages = list((settings.root / "run").glob("backup-*"))
+                    self.assertEqual(len(stages), 1)
+                    staged_data = stages[0] / "files/data"
+                    self.assertEqual(sorted(path.name for path in staged_data.glob("std-db.*")), ["std-db.db"])
+                    self.assertTrue((stages[0] / "database.db").samefile(staged_data / "std-db.db"))
+                    self.assertEqual((staged_data / "important.txt").read_text(), "keep this")
                     messages = self.receive_until(player, b"BACKUP-READY")
                     self.assertIn(b"BACKUP-START", messages)
                     self.assertNotIn(b"ORDINARY-DUMP", messages)
@@ -756,7 +768,11 @@ class SeedServerTests(unittest.TestCase):
                 archive_path = muckctl.backup(settings, "native")
             with tarfile.open(archive_path) as archive:
                 saved = archive.extractfile("data/std-db.db").read()
-                self.assertEqual(archive.extractfile("data/std-db.new").read(), saved)
+                self.assertNotIn("data/std-db.new", archive.getnames())
+                for suffix in ("old", "new.compressed", "new.decompressed", "testing", "testing.PANIC"):
+                    self.assertNotIn("data/std-db." + suffix, archive.getnames())
+                self.assertEqual(archive.extractfile("data/important.txt").read(), b"keep this")
+                self.assertIn(b"data/std-db.*", archive.extractfile("data/backup-excludes").read())
                 self.assertEqual(archive.extractfile(program.relative_to(settings.root).as_posix()).read(), before)
                 self.assertIn(b"backup_mesg=BACKUP-START", archive.extractfile("data/parmfile.cfg").read())
                 self.assertNotIn("data/deltas-file", archive.getnames())
@@ -766,6 +782,7 @@ class SeedServerTests(unittest.TestCase):
                 restored.mkdir()
                 archive.extractall(restored, filter="data")
             self.assertFalse(list((settings.root / "run").glob("backup-*")))
+            self.assertEqual((settings.root / "data/std-db.old").read_bytes(), b"old old")
             self.assertTrue((restored / "data/ssl_key.pem").is_symlink())
             self.assertEqual((restored / "muf/key-alias.pem").read_bytes(), b"test key placeholder")
             (restored / "logs").mkdir()
@@ -780,6 +797,18 @@ class SeedServerTests(unittest.TestCase):
             self.assertIn("Searching for orphan objects", output)
             self.assertNotIn("VIOLATION", output)
             self.assertNotIn('Object "', output)
+            for name in ("netmuck", "resolver"):
+                shutil.copy2(self.source / name, restored / name)
+            with socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                restored_port = listener.getsockname()[1]
+            restored_settings = replace(
+                settings, root=restored, binary=restored / "netmuck",
+                db_in=restored / "data/std-db.db", db_out=restored / "data/std-db.new",
+                db_old=restored / "data/std-db.old", ports=(str(restored_port),))
+            restored_process = self.native_process(restored_settings)
+            muckctl.stop(restored_settings)
+            self.assertEqual(restored_process.wait(timeout=5), 0)
             player.sendall(b"@tune dbdump_warning=no\n")
             self.receive_until(player, b"Parameter set.")
             outside = self.root / "outside-backup-messages"
@@ -841,12 +870,29 @@ class SeedServerTests(unittest.TestCase):
                 muckctl.stop(settings)
                 self.assertEqual(process.wait(timeout=5), 0)
 
+    def test_native_invalid_backup_exclusions_fail_without_publishing(self):
+        settings = self.control_instance("control-backup-invalid-exclusions")
+        process = self.native_process(settings)
+        path = settings.root / "data/backup-excludes"
+        for content in ("../outside\n", "data/../../outside\n", "muf/*\n", "data/abc\0def\n"):
+            with self.subTest(content=content):
+                path.write_bytes(content.encode())
+                reply = muckctl.control_request(settings, "backup-filtered")
+                self.assertEqual((reply.state, reply.detail), ("failed", "snapshot-failed"))
+                self.assertEqual(muckctl.control_request(settings, "status").state, "completed")
+        path.unlink()
+        muckctl.stop(settings)
+        self.assertEqual(process.wait(timeout=5), 0)
+
     def test_native_resume_archives_ready_snapshot_without_recheckpointing(self):
         settings = self.control_instance("control-backup-resume")
         process = self.native_process(settings)
         request_id = "c" * 32
-        reply = muckctl.control_request(settings, "backup", request_id)
+        reply = muckctl.control_request(settings, "backup-filtered", request_id)
         self.assertEqual((reply.state, reply.detail), ("completed", "snapshot-ready"))
+        staged = settings.root / ("run/backup-" + request_id) / "files/data"
+        self.assertFalse((staged / "std-db.db").exists())
+        self.assertFalse((staged / "std-db.new").exists())
         checkpoint = settings.db_out.stat().st_mtime_ns
         command = ["backup", "--config", str(settings.root / "muckctl.ini"), "--resume", request_id]
         self.assertEqual(muckctl.main(command), 0)

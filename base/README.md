@@ -293,7 +293,7 @@ has no control channel: use its in-game `@shutdown`, or explicitly choose
 stop/restart deliberately does not retain the old implicit SIGTERM behavior.
 No live server binary is rebuilt or replaced by the tests.
 
-The protocol supports `status`, `shutdown`, `backup`, and `query`.
+The protocol supports `status`, `shutdown`, `backup`, `backup-filtered`, and `query`.
 The channel is not a shell, MUF interpreter, or unrestricted in-game console.
 
 Each connection accepts one ASCII request packet, at most 255 bytes:
@@ -350,15 +350,17 @@ For a running instance, the server handles `backup` at a command-loop boundary:
 
 1. Make a checked full checkpoint of the current in-memory database and macros,
    and save the current tuning parameters.
-2. While game commands and deltas remain paused, copy the full database,
-   `data/` and `muf/` into a new private `run/backup-<request-id>/` directory.
+2. While game commands and deltas remain paused, copy the fresh database,
+   selected `data/` files and `muf/` into a private
+   `run/backup-<request-id>/` directory.
    Regular files are independent byte copies, not hard links to mutable MUF
    sources. Safe relative symbolic links are preserved.
    Files and directories are synced before reporting `snapshot-ready`.
 3. Resume play. The controller builds the archive from those frozen copies,
-   not the live database or MUF files. It supplies the configured input and
-   output database paths with the same fresh full dump and omits copied delta
-   and PANIC recovery files so that a restore cannot replay stale changes.
+   not the live database or MUF files. The archive contains the fresh full dump
+   once, at the configured input database path; the configured output, old,
+   delta and PANIC recovery files are omitted so restore cannot replay stale
+   changes.
    Controller/config files are copied separately. Avoid external edits to
    instance files during snapshot preparation and to controller/config files
    throughout the backup.
@@ -369,14 +371,51 @@ For a running instance, the server handles `backup` at a command-loop boundary:
    that request's staging directory. Existing backups are never pruned here.
 
 The pause includes checkpointing, copying and syncing, but not hashing,
-compression or archive verification. Allow sufficient free space for several
-full database copies, the copied data/MUF files, and the compressed archive.
+compression or archive verification. Allow sufficient free space for the fresh
+checkpoint, its staged copy, the selected data/MUF files and compressed archive.
 Disk-space and permission errors fail explicitly; failed or incomplete archives
 are not advertised as successful backups. Relative symbolic links to regular
 files also included in the backup are preserved, including chains and links
 between `data/` and `muf/`. For example, `data/ssl_key.pem -> localhost.pem`
 remains a link after restoration. Absolute, escaping, broken and cyclic links,
 links to directories or omitted files, and special files are refused.
+
+#### Excluding old database copies
+
+The server automatically skips its startup input and current output database
+when copying `data/` and `muf/`; the fresh checkpoint is staged separately.
+To omit other copies during the pause, create `data/backup-excludes` in the
+instance directory, for example:
+
+```text
+# Relative to the instance directory, one pattern per line
+data/std-db.*
+```
+
+Patterns use shell-style `*`, `?` and bracket matching and are matched against
+file paths with `/` as a directory separator: `*` does not match `/`. They
+apply to files and links under `data/`, not directories or `muf/`; nested
+directories need their own patterns. Blank lines and lines beginning with `#`
+are ignored. Patterns must begin with `data/`, must not contain `..`, and are
+limited to 256 lines and 64 KiB total. The exclusion file itself and
+`data/parmfile.cfg` are always included. The fresh checkpoint is always included
+at the configured input path, even if a pattern matches that path. Nothing is
+deleted from the running instance.
+
+There are no automatic filename-pattern exclusions: configure patterns for
+extra copies such as `.old`, `.testing`, and `.PANIC`. Be specific; any other
+matching file will also be excluded. A preserved symbolic link whose target is
+excluded causes the backup to fail rather than creating a broken restore.
+Invalid or unreadable exclusion files fail the backup. For stopped-server
+backups the same patterns apply, except the configured input, output, old and
+output `.PANIC` databases and `data/deltas-file` are always retained when
+present. `muf/macros.PANIC` is also retained for PANIC recovery. Other
+database copies must match a configured exclusion pattern to be omitted.
+
+**Upgrade both server and controller** for filtered live backups. The updated
+controller refuses a live backup from an older server rather than silently
+copying all databases. A snapshot already created by an older server can still be
+resumed, but its staging contents were selected by that older server.
 
 Backup announcements are independent of normal dump messages and
 `dbdump_warning`. Configure them in-game with `@tune`:
@@ -402,7 +441,7 @@ hashing, compression or archive verification.
 
 A timeout or disconnected controller does **not** cancel an accepted snapshot.
 Use `control-status <request-id>` after the synchronous operation finishes;
-`backup completed ... snapshot-ready` confirms only the snapshot, not an
+`backup-filtered completed ... snapshot-ready` confirms only the snapshot, not an
 archive. To finish archiving that existing snapshot without another pause:
 
 ```sh
@@ -411,7 +450,8 @@ python3 base/muckctl.py backup --test --resume <request-id>
 ```
 
 Resume sends only an authenticated read-only `query`. It requires a completed
-`backup` result with `snapshot-ready` and the retained private staging directory.
+`backup-filtered` (or older `backup`) result with `snapshot-ready` and the
+retained private staging directory.
 The same resume command can recover from an archive/compression failure while
 the snapshot remains available. It still verifies the archive before publishing
 it and removes staging only after success. An already archived/removed snapshot,
@@ -428,11 +468,11 @@ Remove only the particular `run/backup-<request-id>/` once its terminal outcome
 is known or the server has stopped; never remove a possibly active snapshot.
 Scheduling, retention and automatic abandoned-stage cleanup are not implemented.
 
-If the instance is confirmed stopped, `backup` still archives its existing
-files, including pending recovery files, without launching or modifying it.
+If the instance is confirmed stopped, `backup` archives its existing selected
+files and pending recovery files without launching or modifying it.
 Restore into a private directory, provide matching server/resolver binaries
 and a `logs/` directory, and review `muckctl.ini` paths and ports before startup.
-Live snapshots contain fresh full input/output dumps and no pending deltas;
+Live snapshots contain a fresh full input dump and no pending deltas;
 offline backups may need the controller's ordinary recovery on startup.
 Backups contain private player data and any credentials/keys under `data/`:
 protect both the archive and extracted directory.

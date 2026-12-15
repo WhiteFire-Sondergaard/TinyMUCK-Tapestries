@@ -113,6 +113,7 @@
 
 /* declarations */
 static const char* dumpfile = 0;
+static char* backup_input_file;
 static int epoch = 0;
 FILE* input_file;
 FILE* delta_infile;
@@ -393,7 +394,7 @@ int backup_database_checked(const char* directory)
     int saved = dump_database_internal(0);
     if (saved) {
         last_monolithic_time = current_systime;
-        saved = tune_save_parmsfile_checked() && backup_stage_files(directory, dumpfile);
+        saved = tune_save_parmsfile_checked() && backup_stage_files(directory, dumpfile, backup_input_file);
     }
     time(&current_systime);
     log_status("BACKUP: %s (%s)\n", directory, saved ? "snapshot ready" : "FAILED");
@@ -513,6 +514,8 @@ int init_game(const char* infile, const char* outfile)
         fclose(f);
     }
 
+    free(backup_input_file);
+    backup_input_file = string_dup(infile);
     in_filename = (char*)string_dup(infile);
     if ((input_file = fopen(infile, "r")) == NULL) {
         return -1;

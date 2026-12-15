@@ -10,7 +10,7 @@ int control_shutdown_result(int saved);
 void control_close(void);
 int dump_database_checked(void);
 int backup_database_checked(const char* directory);
-int backup_stage_files(const char* directory, const char* database);
+int backup_stage_files(const char* directory, const char* database, const char* input);
 int tune_save_parmsfile_checked(void);
 int sync_parent_directory(const char* path);
 

@@ -6,12 +6,121 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <fnmatch.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#define BACKUP_EXCLUDES "data/backup-excludes"
+#define MAX_EXCLUDES 256
+
+struct backup_filter {
+    char* patterns[MAX_EXCLUDES];
+    size_t count;
+    char input[PATH_MAX];
+    char output[PATH_MAX];
+};
+
+static void free_filter(struct backup_filter* filter)
+{
+    for (size_t i = 0; i < filter->count; i++) {
+        free(filter->patterns[i]);
+    }
+}
+
+static int load_filter(struct backup_filter* filter, const char* input, const char* output)
+{
+    if (!realpath(input, filter->input) || !realpath(output, filter->output)) {
+        stderr_perror("backup database path");
+        return 0;
+    }
+    int fd = open(BACKUP_EXCLUDES, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) {
+        if (errno == ENOENT) {
+            return 1;
+        }
+        stderr_perror(BACKUP_EXCLUDES);
+        return 0;
+    }
+    struct stat info;
+    if (fstat(fd, &info) < 0 || !S_ISREG(info.st_mode) || info.st_size > 65536) {
+        close(fd);
+        errno = EINVAL;
+        stderr_perror(BACKUP_EXCLUDES);
+        return 0;
+    }
+    FILE* file = fdopen(fd, "r");
+    if (!file) {
+        close(fd);
+        stderr_perror(BACKUP_EXCLUDES);
+        return 0;
+    }
+    char* line = NULL;
+    size_t capacity = 0;
+    ssize_t length;
+    int valid = 1;
+    while ((length = getline(&line, &capacity, file)) >= 0) {
+        if (length && line[length - 1] == '\n') {
+            line[--length] = '\0';
+        }
+        if (length && line[length - 1] == '\r') {
+            line[--length] = '\0';
+        }
+        if (!length || line[0] == '#') {
+            continue;
+        }
+        if (length >= PATH_MAX || memchr(line, '\0', length)
+            || strncmp(line, "data/", 5) || strstr(line, "..")
+            || filter->count == MAX_EXCLUDES) {
+            errno = EINVAL;
+            valid = 0;
+            break;
+        }
+        filter->patterns[filter->count] = strdup(line);
+        if (!filter->patterns[filter->count]) {
+            valid = 0;
+            break;
+        }
+        filter->count++;
+    }
+    if (ferror(file)) {
+        valid = 0;
+    }
+    free(line);
+    if (fclose(file) != 0) {
+        valid = 0;
+    }
+    if (!valid) {
+        stderr_perror(BACKUP_EXCLUDES);
+    }
+    return valid;
+}
+
+static int excluded_file(const struct backup_filter* filter, const char* source, int regular)
+{
+    if (!strcmp(source, BACKUP_EXCLUDES) || !strcmp(source, "data/parmfile.cfg")) {
+        return 0;
+    }
+    for (size_t i = 0; i < filter->count; i++) {
+        if (!fnmatch(filter->patterns[i], source, FNM_PATHNAME)) {
+            return 1;
+        }
+    }
+    if (!regular) {
+        return 0;
+    }
+    char resolved[PATH_MAX];
+    if (!realpath(source, resolved)) {
+        return -1;
+    }
+    if (!strcmp(resolved, filter->input) || !strcmp(resolved, filter->output)) {
+        return 1;
+    }
+    return 0;
+}
 
 static int copy_file(int input, const char* target)
 {
@@ -112,7 +221,8 @@ static int copy_link(const char* source, const char* target, unsigned depth)
     return 0;
 }
 
-static int copy_tree(const char* source, const char* target, unsigned depth)
+static int copy_tree(const char* source, const char* target, unsigned depth,
+    const struct backup_filter* filter)
 {
     if (depth > 32) {
         errno = ELOOP;
@@ -122,6 +232,20 @@ static int copy_tree(const char* source, const char* target, unsigned depth)
     if (lstat(source, &info) < 0) {
         stderr_perror(source);
         return 0;
+    }
+    if (filter && depth && !S_ISDIR(info.st_mode)) {
+        if (!strcmp(source, "data/deltas-file") || !strcmp(source, "data/deltas-file.incomplete")
+            || !strcmp(source, "muf/macros.PANIC")) {
+            return 1;
+        }
+        int excluded = excluded_file(filter, source, S_ISREG(info.st_mode));
+        if (excluded < 0) {
+            stderr_perror(source);
+            return 0;
+        }
+        if (excluded) {
+            return 1;
+        }
     }
     if (S_ISLNK(info.st_mode)) {
         int saved = copy_link(source, target, depth);
@@ -163,7 +287,7 @@ static int copy_tree(const char* source, const char* target, unsigned depth)
                         saved = 0;
                         break;
                     }
-                    if (!copy_tree(from, to, depth + 1)) {
+                    if (!copy_tree(from, to, depth + 1, filter)) {
                         saved = 0;
                         break;
                     }
@@ -197,20 +321,28 @@ static int copy_tree(const char* source, const char* target, unsigned depth)
     return saved;
 }
 
-int backup_stage_files(const char* directory, const char* database)
+int backup_stage_files(const char* directory, const char* database, const char* input)
 {
+    struct backup_filter filter = { 0 };
+    if (!input || !load_filter(&filter, input, database)) {
+        free_filter(&filter);
+        return 0;
+    }
     if (mkdir(directory, 0700) < 0) {
         stderr_perror(directory);
+        free_filter(&filter);
         return 0;
     }
     char target[PATH_MAX];
     if (snprintf(target, sizeof(target), "%s/files", directory) >= (int)sizeof(target)) {
         errno = ENAMETOOLONG;
         stderr_perror(directory);
+        free_filter(&filter);
         return 0;
     }
     if (mkdir(target, 0700) < 0) {
         stderr_perror(target);
+        free_filter(&filter);
         return 0;
     }
     const char* sources[] = { database, "data", "muf" };
@@ -219,12 +351,15 @@ int backup_stage_files(const char* directory, const char* database)
         if (snprintf(target, sizeof(target), "%s/%s", directory, names[i]) >= (int)sizeof(target)) {
             errno = ENAMETOOLONG;
             stderr_perror(directory);
+            free_filter(&filter);
             return 0;
         }
-        if (!copy_tree(sources[i], target, 0)) {
+        if (!copy_tree(sources[i], target, 0, i ? &filter : NULL)) {
+            free_filter(&filter);
             return 0;
         }
     }
+    free_filter(&filter);
     snprintf(target, sizeof(target), "%s/files/data", directory);
     if (!sync_parent_directory(target)) {
         stderr_perror(directory);
