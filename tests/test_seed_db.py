@@ -736,6 +736,10 @@ class SeedServerTests(unittest.TestCase):
             self.receive_until(player, b"Property set.")
             program = next((settings.root / "muf").glob("*.m"))
             before = program.read_bytes()
+            key = settings.root / "data/localhost.pem"
+            key.write_bytes(b"test key placeholder")
+            (settings.root / "data/ssl_key.pem").symlink_to("localhost.pem")
+            (settings.root / "muf/key-alias.pem").symlink_to("../data/ssl_key.pem")
             open_archive = tarfile.open
             def while_archiving(*args, **kwargs):
                 if len(args) > 1 and args[1] == "w:bz2":
@@ -743,6 +747,7 @@ class SeedServerTests(unittest.TestCase):
                     self.assertIn(b"BACKUP-START", messages)
                     self.assertNotIn(b"ORDINARY-DUMP", messages)
                     program.write_bytes(b"source changed after snapshot\n")
+                    key.write_bytes(b"key changed after snapshot")
                     player.sendall(b"@set #2=backup-check:after\n")
                     self.receive_until(player, b"Property set.")
                     self.assertEqual(muckctl.control_request(settings, "status").state, "completed")
@@ -755,10 +760,14 @@ class SeedServerTests(unittest.TestCase):
                 self.assertEqual(archive.extractfile(program.relative_to(settings.root).as_posix()).read(), before)
                 self.assertIn(b"backup_mesg=BACKUP-START", archive.extractfile("data/parmfile.cfg").read())
                 self.assertNotIn("data/deltas-file", archive.getnames())
+                self.assertTrue(archive.getmember("data/ssl_key.pem").issym())
+                self.assertEqual(archive.getmember("data/ssl_key.pem").linkname, "localhost.pem")
                 restored = self.root / "restored-backup"
                 restored.mkdir()
                 archive.extractall(restored, filter="data")
             self.assertFalse(list((settings.root / "run").glob("backup-*")))
+            self.assertTrue((restored / "data/ssl_key.pem").is_symlink())
+            self.assertEqual((restored / "muf/key-alias.pem").read_bytes(), b"test key placeholder")
             (restored / "logs").mkdir()
             self.run_command([str(settings.binary), "-convert",
                               "data/std-db.db", "data/converted.db"], restored)
@@ -776,7 +785,7 @@ class SeedServerTests(unittest.TestCase):
             outside = self.root / "outside-backup-messages"
             outside.write_text("not part of the backup")
             unsafe = settings.root / "muf/unsafe"
-            unsafe.symlink_to(outside)
+            unsafe.symlink_to(os.path.relpath(outside, unsafe.parent))
             reply = muckctl.control_request(settings, "backup")
             self.assertEqual(reply.state, "failed")
             messages = self.receive_until(player, b"BACKUP-FAILED")
@@ -802,6 +811,12 @@ class SeedServerTests(unittest.TestCase):
         self.assertIsNone(process.poll())
         self.assertEqual(outside.read_text(), "must not be followed")
         unsafe.unlink()
+        for target in ("missing.pem", "unsafe", ".", str(settings.db_in),
+                       f"../../{settings.root.name}/data/std-db.db"):
+            with self.subTest(target=target):
+                unsafe.symlink_to(target)
+                self.assertEqual(muckctl.control_request(settings, "backup").state, "failed")
+                unsafe.unlink()
         os.mkfifo(unsafe)
         self.assertEqual(muckctl.control_request(settings, "backup").state, "failed")
         self.assertEqual(muckctl.control_request(settings, "status").state, "completed")

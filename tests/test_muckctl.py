@@ -77,7 +77,7 @@ while True:
                 stage.mkdir(mode=0o700)
                 (stage / "files").mkdir(mode=0o700)
                 for name in ("data", "muf"):
-                    shutil.copytree(name, stage / "files" / name)
+                    shutil.copytree(name, stage / "files" / name, symlinks=True)
                 (stage / "files/data/parmfile.cfg").write_text("backup_warning=yes\\n")
                 shutil.copyfile(output, stage / "database.db")
                 answer(connection, request, verb, "completed", "snapshot-ready")
@@ -625,7 +625,61 @@ class ControlTests(unittest.TestCase):
         self.assertTrue(stage.is_dir())
         self.assertFalse(list(self.settings.backup_dir.iterdir()))
 
-    def test_backup_detects_changes_during_archive_and_refuses_symlinks(self):
+    def test_backup_preserves_internal_file_links_and_restores_them(self):
+        target = self.root / "data/localhost.pem"
+        target.write_bytes(b"test key placeholder")
+        (self.root / "data/ssl_key.pem").symlink_to("localhost.pem")
+        (self.root / "data/key-chain.pem").symlink_to("ssl_key.pem")
+        os.link(target, self.root / "data/hard-linked.pem")
+        result = ctl.backup(self.settings, "")
+        restored = self.root.parent / "restored"
+        restored.mkdir(mode=0o700)
+        with tarfile.open(result) as archive:
+            for name, link in (("ssl_key.pem", "localhost.pem"), ("key-chain.pem", "ssl_key.pem")):
+                member = archive.getmember("data/" + name)
+                self.assertTrue(member.issym())
+                self.assertEqual(member.linkname, link)
+            self.assertTrue(archive.getmember("data/hard-linked.pem").isfile())
+            archive.extractall(restored, filter="data")
+        self.assertTrue((restored / "data/ssl_key.pem").is_symlink())
+        self.assertEqual((restored / "data/key-chain.pem").read_bytes(), b"test key placeholder")
+
+    def test_backup_rejects_unsafe_or_unrestorable_links(self):
+        target = self.root / "data/localhost.pem"
+        target.write_bytes(b"test key placeholder")
+        outside = self.root.parent / "outside"
+        outside.write_bytes(b"not backup data")
+        link = self.root / "data/ssl_key.pem"
+        for value in (str(target), "../../outside", "missing.pem", "ssl_key.pem", ".",
+                      f"../../{self.root.name}/data/localhost.pem"):
+            with self.subTest(target=value):
+                link.symlink_to(value)
+                with self.assertRaisesRegex(ctl.ControlError, "Backup refuses"):
+                    ctl.backup(self.settings, "")
+                link.unlink()
+                self.assertFalse(list(self.settings.backup_dir.iterdir()))
+        (self.root / "not-in-backup").write_bytes(b"not selected")
+        link.symlink_to("../not-in-backup")
+        with self.assertRaisesRegex(ctl.ControlError, "not included"):
+            ctl.backup(self.settings, "")
+
+    def test_backup_verification_detects_changed_symlink_target(self):
+        for name in ("first.pem", "second.pem"):
+            (self.root / "data" / name).write_bytes(b"test key placeholder")
+        link = self.root / "data/ssl_key.pem"
+        link.symlink_to("first.pem")
+        open_archive = tarfile.open
+        def change_link(*args, **kwargs):
+            if len(args) > 1 and args[1] == "w:bz2":
+                link.unlink()
+                link.symlink_to("second.pem")
+            return open_archive(*args, **kwargs)
+        with patch.object(ctl.tarfile, "open", side_effect=change_link):
+            with self.assertRaisesRegex(ctl.ControlError, "Backup symlink mismatch"):
+                ctl.backup(self.settings, "")
+        self.assertFalse(list(self.settings.backup_dir.iterdir()))
+
+    def test_backup_detects_changes_during_archive_and_refuses_unsafe_symlinks(self):
         program = self.root / "muf/123.m"
         program.write_bytes(b"original")
         open_archive = tarfile.open
@@ -640,7 +694,7 @@ class ControlTests(unittest.TestCase):
         outside = self.root.parent / "outside"
         outside.write_bytes(b"not backup data")
         (self.root / "muf/unsafe").symlink_to(outside)
-        with self.assertRaisesRegex(ctl.ControlError, "refuses symlinks"):
+        with self.assertRaisesRegex(ctl.ControlError, "refuses.*symlink"):
             ctl.backup(self.settings, "")
         self.assertFalse(list(self.settings.backup_dir.iterdir()))
 

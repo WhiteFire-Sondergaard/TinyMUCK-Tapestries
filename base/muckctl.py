@@ -907,8 +907,8 @@ def backup_members(root: Path, paths: set[Path]) -> dict[str, Path]:
     members = {}
     def collect(path: Path) -> None:
         info = path.lstat()
-        if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
-            raise ControlError(f"Backup refuses symlinks and special files: {path}")
+        if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)):
+            raise ControlError(f"Backup refuses special files: {path}")
         name = path.relative_to(root).as_posix()
         if name in members:
             return
@@ -919,20 +919,41 @@ def backup_members(root: Path, paths: set[Path]) -> dict[str, Path]:
     for path in sorted(paths):
         if path.exists() or path.is_symlink():
             collect(path)
+    regular = {path for path in members.values() if stat.S_ISREG(path.lstat().st_mode)}
+    for path in members.values():
+        if not path.is_symlink():
+            continue
+        link = os.readlink(path)
+        if Path(link).is_absolute():
+            raise ControlError(f"Backup refuses absolute symlink: {path} -> {link}")
+        depth = len(path.parent.relative_to(root).parts)
+        for part in Path(link).parts:
+            depth += -1 if part == ".." else 1
+            if depth < 0:
+                raise ControlError(f"Backup refuses escaping symlink: {path} -> {link}")
+        try:
+            resolved = path.resolve(strict=True)
+        except (OSError, RuntimeError) as error:
+            raise ControlError(f"Backup refuses broken or cyclic symlink: {path}: {error}") from error
+        if resolved not in regular:
+            raise ControlError(f"Backup refuses symlink target not included as a regular file: {path} -> {link}")
     return members
 
 
-def verify_backup(path: Path, expected: dict[str, tuple[bool, int, str]]) -> None:
+def verify_backup(path: Path, expected: dict[str, tuple[str, int, str]]) -> None:
     seen = set()
     with bz2.open(path, "rb") as compressed, tarfile.open(fileobj=compressed, mode="r|") as archive:
         for member in archive:
             if member.name in seen or member.name not in expected:
                 raise ControlError(f"Unexpected or duplicate backup member: {member.name}")
             seen.add(member.name)
-            directory, size, digest = expected[member.name]
-            if directory:
+            kind, size, value = expected[member.name]
+            if kind == "directory":
                 if not member.isdir():
                     raise ControlError(f"Backup directory mismatch: {member.name}")
+            elif kind == "symlink":
+                if not member.issym() or member.linkname != value:
+                    raise ControlError(f"Backup symlink mismatch: {member.name}")
             else:
                 if not member.isfile() or member.size != size:
                     raise ControlError(f"Backup file mismatch: {member.name}")
@@ -940,7 +961,7 @@ def verify_backup(path: Path, expected: dict[str, tuple[bool, int, str]]) -> Non
                 if stream is None:
                     raise ControlError(f"Unreadable backup member: {member.name}")
                 with stream:
-                    if backup_digest(stream) != digest:
+                    if backup_digest(stream) != value:
                         raise ControlError(f"Backup checksum mismatch: {member.name}")
         while compressed.read(1024 * 1024):
             pass
@@ -1002,16 +1023,20 @@ def backup(settings: Settings, label: str) -> Path:
     members = backup_members(source, paths)
     expected = {}
     for name, path in members.items():
-        if path.is_dir():
-            expected[name] = (True, 0, "")
+        if path.is_symlink():
+            expected[name] = ("symlink", 0, os.readlink(path))
+        elif path.is_dir():
+            expected[name] = ("directory", 0, "")
         else:
             with path.open("rb") as stream:
-                expected[name] = (False, os.fstat(stream.fileno()).st_size, backup_digest(stream))
+                expected[name] = ("file", os.fstat(stream.fileno()).st_size, backup_digest(stream))
     with tempfile.NamedTemporaryFile(dir=settings.backup_dir, prefix=".muckctl-backup-", delete=False) as stream:
         temporary = Path(stream.name)
     try:
         with tarfile.open(temporary, "w:bz2", dereference=True) as archive:
             for name, path in sorted(members.items()):
+                # Preserve symbolic links, but keep regular hard-linked files independent.
+                archive.dereference = not path.is_symlink()
                 archive.add(path, arcname=name, recursive=False)
         try:
             verify_backup(temporary, expected)

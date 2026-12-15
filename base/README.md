@@ -350,7 +350,8 @@ For a running instance, the server handles `backup` at a command-loop boundary:
    and save the current tuning parameters.
 2. While game commands and deltas remain paused, copy the full database,
    `data/` and `muf/` into a new private `run/backup-<request-id>/` directory.
-   These are independent byte copies, not hard links to mutable MUF sources.
+   Regular files are independent byte copies, not hard links to mutable MUF
+   sources. Safe relative symbolic links are preserved.
    Files and directories are synced before reporting `snapshot-ready`.
 3. Resume play. The controller builds the archive from those frozen copies,
    not the live database or MUF files. It supplies the configured input and
@@ -360,7 +361,8 @@ For a running instance, the server handles `backup` at a command-loop boundary:
    instance files during snapshot preparation and to controller/config files
    throughout the backup.
 4. Read the entire compressed archive back, checking its member list, file
-   sizes, SHA-256 contents and compression integrity against the snapshot.
+   sizes, SHA-256 contents, symbolic-link targets and compression integrity
+   against the snapshot.
    Publish and sync the private archive only after verification, then remove
    that request's staging directory. Existing backups are never pruned here.
 
@@ -368,8 +370,11 @@ The pause includes checkpointing, copying and syncing, but not hashing,
 compression or archive verification. Allow sufficient free space for several
 full database copies, the copied data/MUF files, and the compressed archive.
 Disk-space and permission errors fail explicitly; failed or incomplete archives
-are not advertised as successful backups. Staging refuses symlinks and special
-files instead of following them outside the instance.
+are not advertised as successful backups. Relative symbolic links to regular
+files also included in the backup are preserved, including chains and links
+between `data/` and `muf/`. For example, `data/ssl_key.pem -> localhost.pem`
+remains a link after restoration. Absolute, escaping, broken and cyclic links,
+links to directories or omitted files, and special files are refused.
 
 Backup announcements are independent of normal dump messages and
 `dbdump_warning`. Configure them in-game with `@tune`:

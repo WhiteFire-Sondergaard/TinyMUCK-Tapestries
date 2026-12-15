@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -57,18 +58,83 @@ static int copy_file(int input, const char* target)
     return saved;
 }
 
+static int copy_link(const char* source, const char* target, unsigned depth)
+{
+    char link[PATH_MAX], parts[PATH_MAX], resolved[PATH_MAX], root[PATH_MAX];
+    ssize_t size = readlink(source, link, sizeof(link));
+    if (size < 0) {
+        return 0;
+    }
+    if (size >= (ssize_t)sizeof(link)) {
+        errno = ENAMETOOLONG;
+        return 0;
+    }
+    link[size] = '\0';
+    if (!depth || link[0] == '/') {
+        errno = EPERM;
+        return 0;
+    }
+    strcpy(parts, link);
+    int level = depth;
+    char* state;
+    for (char* part = strtok_r(parts, "/", &state); part; part = strtok_r(NULL, "/", &state)) {
+        if (!strcmp(part, "..")) {
+            if (--level < 0) {
+                errno = EPERM;
+                return 0;
+            }
+        } else if (strcmp(part, ".")) {
+            level++;
+        }
+    }
+    if (!realpath(source, resolved)) {
+        return 0;
+    }
+    struct stat info;
+    if (stat(resolved, &info) < 0) {
+        return 0;
+    }
+    if (!S_ISREG(info.st_mode)) {
+        errno = EINVAL;
+        return 0;
+    }
+    const char* trees[] = { "data", "muf" };
+    for (unsigned i = 0; i < sizeof(trees) / sizeof(*trees); i++) {
+        if (!realpath(trees[i], root)) {
+            return 0;
+        }
+        size_t length = strlen(root);
+        if (!strncmp(resolved, root, length) && resolved[length] == '/') {
+            return symlink(link, target) == 0;
+        }
+    }
+    errno = EPERM;
+    return 0;
+}
+
 static int copy_tree(const char* source, const char* target, unsigned depth)
 {
     if (depth > 32) {
         errno = ELOOP;
         return 0;
     }
+    struct stat info;
+    if (lstat(source, &info) < 0) {
+        stderr_perror(source);
+        return 0;
+    }
+    if (S_ISLNK(info.st_mode)) {
+        int saved = copy_link(source, target, depth);
+        if (!saved) {
+            stderr_perror(source);
+        }
+        return saved;
+    }
     int fd = open(source, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) {
         stderr_perror(source);
         return 0;
     }
-    struct stat info;
     int saved = 0;
     if (fstat(fd, &info) == 0) {
         if (S_ISREG(info.st_mode)) {
