@@ -149,6 +149,7 @@ python3 base/muckctl.py start
 python3 base/muckctl.py status
 python3 base/muckctl.py restart
 python3 base/muckctl.py stop
+python3 base/muckctl.py emergency-stop
 python3 base/muckctl.py backup --label before-upgrade
 python3 base/muckctl.py password-reset SeedWizard
 python3 base/muckctl.py rotate-logs --dry-run
@@ -220,11 +221,17 @@ private player data and TLS keys: protect them and remove them when finished.
   incomplete delta tail is preserved in `data/deltas-file.incomplete`.
   Invalid database dumps or delta files with no complete dump abort recovery
   rather than being deleted.
-- **`stop` sends SIGTERM, which this server handles by writing a PANIC dump.**
-  It may also produce a core dump depending on the server build. `restart`
-  waits for that process to exit and then recovers the complete PANIC dump.
-  For a graceful shutdown, use the in-game `@shutdown` command instead. The
-  controller never escalates to SIGKILL.
+- `stop` requests a **graceful shutdown** through the local administrative
+  channel. It requires confirmed final-save completion and process exit.
+  `restart` performs that same stop before recovering the saved database and
+  launching with the controller's configured ports/options. An unavailable
+  channel, timeout, or reported save failure never causes a signal fallback
+  or automatic replacement launch.
+- **`emergency-stop` explicitly sends SIGTERM**, which this server handles by
+  writing a PANIC dump. Depending on the build, it may also produce a core dump.
+  Use this only when normal shutdown is unavailable or unresponsive. Inspect
+  the recovery files before a separate `start`; there is no emergency-restart
+  shortcut and the controller never escalates to SIGKILL.
 - Backups are synchronously compressed `.tar.bz2` archives with unique
   timestamped names. They include `data/`, `muf/`, and the control/config files;
   binaries and logs are not included. A failed archive is not published as a
@@ -236,6 +243,75 @@ private player data and TLS keys: protect them and remove them when finished.
 The server's existing in-game `@restart` passes numeric ports to `restart` and
 does not preserve TLS port prefixes or command-line server options. Prefer the
 control command for restarts when those settings matter.
+
+### Local administrative channel
+
+The server creates a Linux Unix-domain `SOCK_SEQPACKET` socket at
+`run/control.sock` inside its instance directory. The directory is private
+(`0700`), the socket is `0600`, and both endpoints verify Linux `SO_PEERCRED`.
+Only the **same effective Unix UID** is accepted; root is not a special bypass.
+The controller also checks the server PID, executable and working directory.
+There is no TCP control port, wizard login, password, token, or environment
+variable involved. Anyone with access to the instance's Unix account already
+has access to its database; this is not isolation between processes of that UID.
+
+An exclusive server-lifetime `run/control.lock` prevents two cooperating servers
+from sharing the endpoint. Startup refuses symlinks, unsafe runtime permissions
+and occupied endpoints; it only removes an owned stale socket after acquiring
+that lock. Runtime state and sockets are neither snapshotted into test instances
+nor included in database backups.
+
+**Upgrade the server binary as well as the controller.** An older running binary
+has no control channel: use its in-game `@shutdown`, or explicitly choose
+`emergency-stop` if necessary, before starting the updated binary. Normal
+stop/restart deliberately does not retain the old implicit SIGTERM behavior.
+No live server binary is rebuilt or replaced by the tests.
+
+The initial protocol supports `status`, `shutdown`, and `query`. Future
+checkpoint/backup staging will extend this command set; **the existing live
+backup command is still a non-atomic copy**, not yet a coordinated backup.
+The channel is not a shell, MUF interpreter, or unrestricted in-game console.
+
+Each connection accepts one ASCII request packet, at most 255 bytes:
+
+```text
+MUCKCTL 1 <32-lowercase-hex-request-id> <command>\n
+```
+
+Replies are separate packets of at most 512 bytes:
+
+```text
+MUCKCTL 1 <request-id> <command> <state> pid=<server-pid> <detail>\n
+```
+
+States are `accepted`, `running`, `completed`, and `failed`. `status` advertises
+supported commands in its details. Unknown commands and malformed/version-
+mismatched requests are rejected. There are at most eight clients and idle
+clients expire after five seconds, without blocking ordinary MUCK processing.
+
+Shutdown follows the normal server shutdown path rather than invoking the
+legacy self-restart wrapper. A completed response means the final database,
+macros, and tuning saves succeeded; the controller separately waits for process
+exit and checks the full output database. Save failures are reported, produce
+a nonzero server exit, and prevent automatic restart. Recovery files that remain
+must be inspected before manually restarting; a failed shutdown is not a promise
+that every in-memory change reached disk.
+
+Request identifiers let you investigate a timed-out operation without submitting
+another shutdown:
+
+```sh
+python3 base/muckctl.py control-status <request-id>
+python3 base/muckctl.py control-status <request-id> --test
+```
+
+The latest terminal shutdown result is atomically recorded in the private
+`run/control.shutdown` receipt, so it remains queryable after exit. In-memory
+request history is bounded and does not survive a process restart. An unknown
+request, connection loss, or timeout is **unconfirmed**, not proof of failure or
+success. While the synchronous final save is running, the event loop cannot
+answer new queries; retry the read-only status check after it finishes.
+`timeout` governs controller waits; no mutating request is automatically retried.
 
 ### Per-file log rotation
 

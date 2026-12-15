@@ -94,11 +94,13 @@
 #include "copyright.h"
 #include "stderr_log.h"
 #include "config.h"
+#include "control.h"
 
 #include <stdio.h>
 #include <ctype.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #include "db.h"
 #include "props.h"
@@ -188,7 +190,22 @@ extern long propcache_hits;
 extern long propcache_misses;
 #endif
 
-static void
+static int finish_dump(FILE* file, const char* path)
+{
+    int saved = !ferror(file);
+    if (fflush(file) != 0 || fsync(fileno(file)) != 0) {
+        saved = 0;
+    }
+    if (fclose(file) != 0) {
+        saved = 0;
+    }
+    if (!saved) {
+        stderr_perror(path);
+    }
+    return saved;
+}
+
+static int
 dump_database_internal(void)
 {
     char tmpfile[2048];
@@ -205,30 +222,38 @@ dump_database_internal(void)
 
     if ((f = fopen(tmpfile, "w")) != NULL) {
         db_write(f);
-        fclose(f);
-        if (rename(tmpfile, dumpfile) < 0) {
+        if (!finish_dump(f, tmpfile)) {
+            return 0;
+        }
+        if (rename(tmpfile, dumpfile) < 0 || !sync_parent_directory(dumpfile)) {
             stderr_perror(tmpfile);
+            return 0;
         }
 
 #ifdef DISKBASE
 
 #ifdef FLUSHCHANGED
+        FILE* replacement = fopen(dumpfile, "r");
+        if (!replacement) {
+            stderr_perror(dumpfile);
+            return 0;
+        }
         fclose(input_file);
         free((void*)in_filename);
         in_filename = string_dup(dumpfile);
-        if ((input_file = fopen(in_filename, "r")) == NULL) {
-            stderr_perror(dumpfile);
-        }
+        input_file = replacement;
 
 #ifdef DELTADUMPS
         fclose(delta_outfile);
         if ((delta_outfile = fopen(DELTAFILE_NAME, "w")) == NULL) {
             stderr_perror(DELTAFILE_NAME);
+            return 0;
         }
 
         fclose(delta_infile);
         if ((delta_infile = fopen(DELTAFILE_NAME, "r")) == NULL) {
             stderr_perror(DELTAFILE_NAME);
+            return 0;
         }
 #endif
 #endif
@@ -237,6 +262,7 @@ dump_database_internal(void)
 
     } else {
         stderr_perror(tmpfile);
+        return 0;
     }
 
     /* Write out the macros */
@@ -248,12 +274,16 @@ dump_database_internal(void)
 
     if ((f = fopen(tmpfile, "w")) != NULL) {
         macrodump(macrotop, f);
-        fclose(f);
-        if (rename(tmpfile, MACRO_FILE) < 0) {
+        if (!finish_dump(f, tmpfile)) {
+            return 0;
+        }
+        if (rename(tmpfile, MACRO_FILE) < 0 || !sync_parent_directory(MACRO_FILE)) {
             stderr_perror(tmpfile);
+            return 0;
         }
     } else {
         stderr_perror(tmpfile);
+        return 0;
     }
 
     if (tp_dbdump_warning) {
@@ -263,6 +293,7 @@ dump_database_internal(void)
     propcache_hits = 0L;
     propcache_misses = 1L;
 #endif
+    return 1;
 }
 
 void panic(const char* message)
@@ -322,11 +353,17 @@ void panic(const char* message)
 
 void dump_database(void)
 {
+    (void)dump_database_checked();
+}
+
+int dump_database_checked(void)
+{
     epoch++;
 
     log_status("DUMPING: %s.#%d#\n", dumpfile, epoch);
-    dump_database_internal();
-    log_status("DUMPING: %s.#%d# (done)\n", dumpfile, epoch);
+    int saved = dump_database_internal();
+    log_status("DUMPING: %s.#%d# (%s)\n", dumpfile, epoch, saved ? "done" : "FAILED");
+    return saved;
 }
 
 time_t last_monolithic_time = 0;
@@ -341,7 +378,9 @@ void fork_and_dump(void)
     last_monolithic_time = current_systime;
     log_status("CHECKPOINTING: %s.#%d#\n", dumpfile, epoch);
 
-    dump_database_internal();
+    if (!dump_database_internal()) {
+        log_status("CHECKPOINT FAILED: %s.#%d#\n", dumpfile, epoch);
+    }
     time(&current_systime);
 }
 

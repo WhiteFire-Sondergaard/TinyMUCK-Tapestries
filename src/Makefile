@@ -95,7 +95,7 @@ PROTSRC= boolexp.c case.c compile.c compress.c create.c db.c \
 	p_connects.c p_db.c p_math.c p_misc.c p_props.c p_stack.c p_strings.c \
 	property.c propdirs.c props.c rob.c rwho.c sanity.c set.c signal.c \
 	smatch.c speech.c strftime.c stringutil.c timequeue.c timestamp.c \
-	tune.c unparse.c utils.c wiz.c stderr_log.c
+	tune.c unparse.c utils.c wiz.c stderr_log.c control.c
 
 CSRC= ${PROTSRC} \
 	balloc.c \
@@ -115,7 +115,7 @@ COBJ= balloc.o boolexp.o case.o compile.o compress.o create.o db.o \
 	p_connects.o p_db.o p_math.o p_misc.o p_props.o p_stack.o p_strings.o \
 	property.o propdirs.o props.o rob.o rwho.o sanity.o signal.o set.o \
 	smatch.o speech.o strftime.o stringutil.o timequeue.o timestamp.o \
-	tune.o unparse.o utils.o wiz.o stderr_log.o
+	tune.o unparse.o utils.o wiz.o stderr_log.o control.o
 
 LOBJ= copyright.o
 MOBJ= olddecomp.o sanity.o reconst.o interface.o resolver.o topwords.o
@@ -129,6 +129,8 @@ TARGETS= netmuck resolver olddecompress topwords
 	${PRE} ${CC} ${CFLAGS} -c $*.c
 
 all:    ${TARGETS} 
+
+control.o game.o interface.o tune.o: ${INCLUDE}/control.h
 
 announce.o ckmymal.o compile.o compress.o crt_malloc.o db.o extract.o game.o \
 help.o interface.o interp.o log.o olddecomp.o prochelp.o props.o reconst.o \

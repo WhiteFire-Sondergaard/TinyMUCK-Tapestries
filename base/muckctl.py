@@ -21,11 +21,13 @@ import shutil
 import signal
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
+import uuid
 from typing import BinaryIO, Iterator
 import warnings
 
@@ -48,6 +50,23 @@ DEFAULTS = {
 
 class ControlError(Exception):
     """An actionable control-command failure."""
+
+
+class ControlUnavailable(ControlError):
+    """No server is listening on the local control channel."""
+
+
+class ControlTimeout(ControlError):
+    """The control request did not complete within its deadline."""
+
+
+@dataclass(frozen=True)
+class ControlReply:
+    request_id: str
+    verb: str
+    state: str
+    pid: int
+    detail: str
 
 
 @dataclass(frozen=True)
@@ -80,8 +99,8 @@ class Settings:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("command", choices=("start", "restart", "stop", "status", "backup", "password-reset", "rotate-logs"))
-    result.add_argument("username", nargs="?", help="player name for password-reset")
+    result.add_argument("command", choices=("start", "restart", "stop", "emergency-stop", "status", "control-status", "backup", "password-reset", "rotate-logs"))
+    result.add_argument("argument", nargs="?", help="player name for password-reset, or request ID for control-status")
     result.add_argument("--config", type=Path, default=Path(__file__).resolve().with_name("muckctl.ini"))
     for name in ("game-dir", "binary", "db-in", "db-out", "db-old", "backup-dir", "test-dir"):
         result.add_argument("--" + name)
@@ -235,23 +254,140 @@ def running_pid(settings: Settings) -> int | None:
         raise ControlError(f"Invalid PID file: {pidfile}") from error
     if pid <= 1:
         raise ControlError(f"Unsafe PID in {pidfile}")
+    return verified_pid(settings, pid)
+
+
+def verified_pid(settings: Settings, pid: int) -> int | None:
     proc = Path("/proc") / str(pid)
     try:
-        if (proc / "stat").read_text().split(") ", 1)[1].split()[0] == "Z":
+        if (proc / "stat").read_text().rsplit(") ", 1)[1].split()[0] == "Z":
             return None
         cwd = (proc / "cwd").resolve(strict=True)
         executable = (proc / "exe").resolve(strict=True)
         command = (proc / "cmdline").read_bytes().split(b"\0")
     except FileNotFoundError:
-        if proc.exists():
-            raise ControlError(f"Cannot verify live PID {pid}; refusing to treat it as stopped")
-        return None
+        try:
+            state = (proc / "stat").read_text().rsplit(") ", 1)[1].split()[0]
+        except FileNotFoundError:
+            return None
+        if state == "Z":
+            return None
+        raise ControlError(f"Cannot verify live PID {pid}; refusing to treat it as stopped")
     # In-game @restart execs the wrapper without changing the saved server PID.
     if pid == os.getpid() and cwd == settings.root and os.fsencode(Path(__file__).resolve()) in command and b"restart" in command:
         return None
     if cwd != settings.root or (executable != settings.binary and os.fsencode(settings.binary) not in command):
         raise ControlError(f"PID {pid} does not belong to this MUCK; refusing to signal or overwrite it")
     return pid
+
+
+def control_runtime(settings: Settings) -> Path:
+    path = settings.root / "run"
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ControlError(f"Control runtime directory must be owned by this user and private (0700): {path}")
+    return path
+
+
+def control_reply(packet: bytes, request_id: str, pid: int | None = None) -> ControlReply:
+    if (len(packet) > 512 or not packet.endswith(b"\n")
+            or any(byte < 32 or byte > 126 for byte in packet[:-1])):
+        raise ControlError("Invalid local control response framing")
+    fields = packet[:-1].decode("ascii").split(" ", 6)
+    if (len(fields) != 7 or fields[:3] != ["MUCKCTL", "1", request_id]
+            or fields[3] not in ("status", "shutdown", "query", "error")
+            or fields[4] not in ("accepted", "running", "completed", "failed")
+            or not re.fullmatch(r"pid=[1-9][0-9]*", fields[5])):
+        raise ControlError("Invalid or mismatched local control response")
+    server_pid = int(fields[5][4:])
+    if server_pid <= 1 or (pid is not None and server_pid != pid):
+        raise ControlError("Control response does not match the authenticated server PID")
+    return ControlReply(request_id, fields[3], fields[4], server_pid, fields[6])
+
+
+def shutdown_receipt(settings: Settings, request_id: str, pid: int | None = None) -> ControlReply | None:
+    try:
+        path = control_runtime(settings) / "control.shutdown"
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ControlError(f"Unsafe shutdown receipt: {path}")
+        packet = stream.read(513)
+    fields = packet.split()
+    if len(fields) < 3 or not re.fullmatch(rb"[0-9a-f]{32}", fields[2]):
+        raise ControlError(f"Invalid shutdown receipt: {path}")
+    reply = control_reply(packet, fields[2].decode("ascii"))
+    if reply.verb != "shutdown" or reply.state not in ("completed", "failed"):
+        raise ControlError(f"Invalid shutdown receipt: {path}")
+    if reply.request_id != request_id:
+        return None
+    if pid is not None and reply.pid != pid:
+        raise ControlError(f"Shutdown receipt does not match the authenticated server PID: {path}")
+    return reply
+
+
+@contextmanager
+def control_connection(settings: Settings, timeout: float) -> Iterator[tuple[socket.socket, int]]:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
+        try:
+            path = control_runtime(settings) / "control.sock"
+            info = path.lstat()
+            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+                raise ControlError(f"Unsafe control socket: {path}")
+            channel.settimeout(timeout)
+            channel.connect(str(path))
+            peer_pid, peer_uid, _ = struct.unpack("3i", channel.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            if peer_uid != os.geteuid() or verified_pid(settings, peer_pid) is None:
+                raise ControlError("Control server is not a live instance owned by this user")
+            expected = running_pid(settings)
+            if expected is not None and expected != peer_pid:
+                raise ControlError("Control server PID does not match the instance PID file")
+        except (FileNotFoundError, ConnectionRefusedError) as error:
+            raise ControlUnavailable("Local control channel unavailable; no signal sent. "
+                                     "Use emergency-stop explicitly only if a PANIC stop is intended.") from error
+        yield channel, peer_pid
+
+
+def control_request(settings: Settings, verb: str, request_id: str | None = None,
+                    timeout: float | None = None) -> ControlReply:
+    request_id = request_id or uuid.uuid4().hex
+    if not re.fullmatch(r"[0-9a-f]{32}", request_id):
+        raise ControlError("Control request ID must be 32 lowercase hexadecimal characters")
+    if verb not in ("status", "shutdown", "query"):
+        raise ControlError(f"Unsupported local control command: {verb}")
+    deadline = time.monotonic() + (settings.timeout if timeout is None else timeout)
+    try:
+        with control_connection(settings, max(0.001, deadline - time.monotonic())) as (channel, peer_pid):
+            channel.sendall(f"MUCKCTL 1 {request_id} {verb}\n".encode("ascii"))
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("Control request timed out; completion is unconfirmed")
+                channel.settimeout(remaining)
+                packet, _, flags, _ = channel.recvmsg(512)
+                if flags & socket.MSG_TRUNC:
+                    raise ControlError("Oversized local control response")
+                if not packet:
+                    if verb == "shutdown":
+                        receipt = shutdown_receipt(settings, request_id, peer_pid)
+                        if receipt is not None:
+                            return receipt
+                    raise ControlError("Control connection closed without confirmed completion")
+                reply = control_reply(packet, request_id, peer_pid)
+                if verb != "query" and reply.verb != verb:
+                    raise ControlError("Control response command mismatch")
+                if verb != "shutdown" or reply.state in ("completed", "failed"):
+                    return reply
+    except ControlUnavailable:
+        raise
+    except TimeoutError as error:
+        raise ControlTimeout(f"Control request timed out; completion is unconfirmed; request {request_id}. "
+                             f"Check control-status {request_id} before retrying.") from error
+    except (OSError, ControlError) as error:
+        raise ControlError(f"{error}; request {request_id}. Check control-status {request_id} before retrying.") from error
 
 
 def log_file(root: Path, relative: str) -> Path:
@@ -655,18 +791,53 @@ def snapshot(settings: Settings, destination: Path) -> Settings:
 
 def stop(settings: Settings) -> None:
     pid = running_pid(settings)
-    if pid is None:
+    request_id = uuid.uuid4().hex
+    deadline = time.monotonic() + settings.timeout
+    print(f"Requesting graceful shutdown: {request_id}")
+    try:
+        reply = control_request(settings, "shutdown", request_id)
+    except ControlUnavailable:
+        if pid is not None or log_users(settings)[0]:
+            raise
         print("MUCK is stopped")
         return
-    print(f"Sending SIGTERM to {pid}; this server writes a PANIC dump (use in-game @shutdown for graceful shutdown)")
-    os.kill(pid, signal.SIGTERM)
-    deadline = time.monotonic() + settings.timeout
+    if reply.state != "completed":
+        raise ControlError(f"Shutdown failed: {reply.detail}; request {request_id}. No restart or signal attempted.")
+    wait_stopped(settings, reply.pid, deadline)
+    require_dump(settings.db_out)
+    if (settings.root / "data/deltas-file").exists():
+        raise ControlError("Shutdown left pending deltas; no restart attempted")
+    print("MUCK stopped cleanly")
+
+
+def wait_stopped(settings: Settings, pid: int, deadline: float) -> None:
     while time.monotonic() < deadline:
-        if running_pid(settings) is None:
-            print("MUCK stopped")
+        try:
+            state = (Path("/proc") / str(pid) / "stat").read_text().rsplit(") ", 1)[1].split()[0]
+        except FileNotFoundError:
+            return
+        if state == "Z":
             return
         time.sleep(0.1)
     raise ControlError(f"PID {pid} did not stop within {settings.timeout:g}s; no forced kill performed")
+
+
+def emergency_stop(settings: Settings) -> None:
+    pid = running_pid(settings)
+    if pid is None:
+        try:
+            with control_connection(settings, settings.timeout) as (_, pid):
+                pass
+        except ControlUnavailable:
+            running, _ = log_users(settings)
+            if running:
+                raise ControlError("Found a server without a verifiable PID file or control channel; no signal sent")
+            print("MUCK is stopped")
+            return
+    print(f"Sending SIGTERM to {pid}; this server writes a PANIC dump (use in-game @shutdown for graceful shutdown)")
+    os.kill(pid, signal.SIGTERM)
+    wait_stopped(settings, pid, time.monotonic() + settings.timeout)
+    print("MUCK stopped by emergency SIGTERM; inspect PANIC recovery files")
 
 
 def start(settings: Settings) -> None:
@@ -706,6 +877,13 @@ def start(settings: Settings) -> None:
                     ready = False
                     break
             if ready:
+                try:
+                    reply = control_request(settings, "status", timeout=min(0.2, max(0.001, deadline - time.monotonic())))
+                except (ControlUnavailable, ControlTimeout):
+                    time.sleep(0.1)
+                    continue
+                if reply.state != "completed":
+                    raise ControlError(f"Server control channel is not ready: {reply.detail}")
                 with (settings.root / "logs/restarts").open("a") as log:
                     log.write(f"{datetime.now().astimezone().isoformat()} PID {pid}\n")
                 print(f"MUCK running: PID {pid}, directory {settings.root}")
@@ -947,8 +1125,8 @@ def password_reset(settings: Settings, username: str, dry_run: bool = False) -> 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
-        if (args.command == "password-reset") != (args.username is not None):
-            raise ControlError("Supply a player name only for password-reset")
+        if (args.command in ("password-reset", "control-status")) != (args.argument is not None):
+            raise ControlError("Supply a player name for password-reset or a request ID for control-status only")
         if args.command != "rotate-logs" and (args.logs is not None or args.force):
             raise ControlError("--log and --force are only supported by rotate-logs")
         os.umask(0o077)
@@ -978,12 +1156,27 @@ def main(argv: list[str] | None = None) -> int:
                 rotate_logs(current, args.logs, args.force, args.dry_run)
                 return 0
             if args.command == "password-reset":
-                password_reset(current, args.username, args.dry_run)
+                password_reset(current, args.argument, args.dry_run)
                 return 0
+            if args.command == "control-status":
+                reply = shutdown_receipt(current, args.argument) or control_request(current, "query", args.argument)
+                print(f"{reply.request_id}: {reply.verb} {reply.state}, PID {reply.pid}, {reply.detail}")
+                return 1 if reply.state == "failed" else 0
             if args.command == "status":
                 pid = running_pid(current)
-                print(f"MUCK running: PID {pid}" if pid else "MUCK is stopped")
-                return 0 if pid else 1
+                try:
+                    reply = control_request(current, "status")
+                except ControlUnavailable:
+                    if pid is not None or log_users(current)[0]:
+                        raise
+                    print("MUCK is stopped")
+                    return 1
+                if reply.state != "completed":
+                    raise ControlError(f"Server status failed: {reply.detail}")
+                print(f"MUCK running: PID {reply.pid}, {reply.detail}")
+                return 0
+            if args.command == "emergency-stop":
+                emergency_stop(current)
             if args.command in ("stop", "restart"):
                 stop(current)
             if args.command in ("start", "restart"):

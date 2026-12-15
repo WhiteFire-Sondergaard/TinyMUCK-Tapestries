@@ -3,11 +3,14 @@ import io
 import json
 import os
 from pathlib import Path
+import resource
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -395,7 +398,7 @@ class SeedServerTests(unittest.TestCase):
         shutil.copytree(ROOT / "include", cls.root / "build/include")
         for path in [*(ROOT / "src").glob("*.c"), ROOT / "src/Makefile", ROOT / "src/mkversion.sh"]:
             shutil.copy2(path, cls.source / path.name)
-        cls.run_command(["make", "-j2", "netmuck"], cls.source)
+        cls.run_command(["make", "-j2", "netmuck", "resolver"], cls.source)
 
     @staticmethod
     def run_command(command, cwd, input=None):
@@ -423,7 +426,8 @@ class SeedServerTests(unittest.TestCase):
                  "-Wno-error=implicit-function-declaration"]
         self.run_command(["gcc", *flags, "-Dmain=seed_server_main", "-c", "interface.c",
                           "-o", "seed_interface.o"], self.source)
-        objects = [str(path) for path in sorted(self.source.glob("*.o")) if path.name != "interface.o"]
+        objects = [str(path) for path in sorted(self.source.glob("*.o"))
+                   if path.name not in ("interface.o", "resolver.o")]
         harness = self.root / "seed-harness"
         self.run_command(["gcc", *flags, str(ROOT / "tests/seed_database.c"), *objects,
                           "-o", str(harness), "-lm", "-lnsl", "-lssl", "-lcrypt", "-lcrypto"], self.source)
@@ -497,6 +501,99 @@ class SeedServerTests(unittest.TestCase):
             actual[name]["value"] = ""
         expected = seed_db.load_yaml((ROOT / "base/seed-tuning.yaml").read_text(), "backend")
         self.assertEqual(expected, actual)
+
+    def control_instance(self, name, output="data/std-db.new"):
+        instance = self.root / name
+        seed_db.write_seed(seed_db.Seed(ROOT / "base/seed.example.yaml"), instance, {"admin": "!"})
+        for binary in ("netmuck", "resolver"):
+            shutil.copy2(self.source / binary, instance / binary)
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        config = instance / "muckctl.ini"
+        config.write_text(f"[muck]\nports = {port}\ndb_out = {output}\ntimeout = 10\n")
+        return muckctl.settings(muckctl.parser().parse_args(["start", "--config", str(config)]))[0]
+
+    def native_process(self, settings):
+        def no_core():
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        with (settings.root / "logs/stdouterr.log").open("ab") as log:
+            process = subprocess.Popen(
+                [str(settings.binary), "--", str(settings.db_in), str(settings.db_out), *settings.ports],
+                cwd=settings.root, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                preexec_fn=no_core)
+        self.addCleanup(self.cleanup_process, process)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                self.fail((settings.root / "logs/stdouterr.log").read_text(errors="replace"))
+            try:
+                muckctl.control_request(settings, "status", timeout=0.2)
+                return process
+            except muckctl.ControlUnavailable:
+                time.sleep(0.05)
+        self.fail("Actual server control channel did not become ready")
+
+    @staticmethod
+    def cleanup_process(process):
+        if process.poll() is None:
+            process.terminate()
+        process.wait(timeout=10)
+
+    def test_native_local_control_graceful_restart_and_stop(self):
+        settings = self.control_instance("control-lifecycle")
+        original = self.native_process(settings)
+        self.assertEqual((settings.root / "run").stat().st_mode & 0o777, 0o700)
+        self.assertEqual((settings.root / "run/control.sock").stat().st_mode & 0o777, 0o600)
+        spawned = []
+        popen = subprocess.Popen
+        def spawn(*args, **kwargs):
+            process = popen(*args, **kwargs)
+            spawned.append(process)
+            self.addCleanup(self.cleanup_process, process)
+            return process
+        with mock.patch.object(muckctl.subprocess, "Popen", side_effect=spawn):
+            self.assertEqual(muckctl.main(["restart", "--config", str(settings.root / "muckctl.ini")]), 0)
+        self.assertEqual(original.wait(timeout=5), 0)
+        self.assertEqual(len(spawned), 1)
+        self.assertNotEqual(spawned[0].pid, original.pid)
+        muckctl.stop(settings)
+        self.assertEqual(spawned[0].wait(timeout=5), 0)
+        self.assertFalse(Path(str(settings.db_out) + ".PANIC").exists())
+        self.assertFalse((settings.root / "data/deltas-file").exists())
+        self.assertFalse((settings.root / "run/control.sock").exists())
+        muckctl.require_dump(settings.db_out)
+        packet = (settings.root / "run/control.shutdown").read_bytes()
+        request_id = packet.split()[2].decode()
+        reply = muckctl.shutdown_receipt(settings, request_id)
+        self.assertEqual(reply.state, "completed")
+        self.assertEqual(muckctl.main(["control-status", request_id, "--config",
+                                      str(settings.root / "muckctl.ini")]), 0)
+
+    def test_native_shutdown_save_failure_does_not_restart(self):
+        for failure in ("database", "macros", "parameters"):
+            with self.subTest(failure=failure):
+                output = "data/unwritable/std-db.new" if failure == "database" else "data/std-db.new"
+                settings = self.control_instance("control-save-failure-" + failure, output)
+                if failure == "database":
+                    settings.db_out.parent.mkdir()
+                process = self.native_process(settings)
+                original = settings.db_in.read_bytes()
+                if failure == "database":
+                    parent = settings.db_out.parent
+                    parent.rmdir()
+                    parent.write_bytes(b"not a directory")
+                else:
+                    path = settings.root / ("muf/macros" if failure == "macros" else "data/parmfile.cfg")
+                    path.unlink()
+                    path.mkdir()
+                with mock.patch.object(muckctl, "start") as start:
+                    self.assertEqual(muckctl.main(["restart", "--config", str(settings.root / "muckctl.ini")]), 1)
+                    start.assert_not_called()
+                self.assertEqual(process.wait(timeout=5), 1)
+                self.assertEqual(settings.db_in.read_bytes(), original)
+                self.assertTrue((settings.root / "data/deltas-file").exists())
+                self.assertIn(b"shutdown failed", (settings.root / "run/control.shutdown").read_bytes())
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ mssp.txt
 /base/data/deltas-file*
 /base.test/
 /backups/
+/base/run/
 password-map*.yaml
 
 # Temporary production examine output; curated seed metadata is kept separately.

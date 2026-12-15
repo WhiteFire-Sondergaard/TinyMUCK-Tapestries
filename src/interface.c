@@ -105,6 +105,7 @@
 #include "copyright.h"
 #include "stderr_log.h"
 #include "config.h"
+#include "control.h"
 #include "match.h"
 #include "mpi.h"
 
@@ -506,8 +507,8 @@ int main(int argc, char** argv)
     if (sanity_interactive) {
         san_main();
     } else {
-        dump_database();
-        tune_save_parmsfile();
+        int saved = dump_database_checked();
+        saved &= tune_save_parmsfile_checked();
 
 #ifdef SPAWN_HOST_RESOLVER
         kill_resolver();
@@ -521,12 +522,21 @@ int main(int argc, char** argv)
 #endif
 
 #ifdef DISKBASE
-        fclose(input_file);
+        if (input_file) {
+            fclose(input_file);
+        }
 #endif
 #ifdef DELTADUMPS
-        fclose(delta_infile);
-        fclose(delta_outfile);
-        (void)unlink(DELTAFILE_NAME);
+        if (delta_infile) {
+            fclose(delta_infile);
+        }
+        if (delta_outfile && fclose(delta_outfile) != 0) {
+            saved = 0;
+        }
+        if (saved && unlink(DELTAFILE_NAME) < 0 && errno != ENOENT) {
+            stderr_perror(DELTAFILE_NAME);
+            saved = 0;
+        }
 #endif
 
 #ifdef MALLOC_PROFILING
@@ -534,6 +544,12 @@ int main(int argc, char** argv)
 #endif
 
         SSL_CTX_free(ctx);
+        saved = control_shutdown_result(saved);
+        control_close();
+        if (!saved) {
+            stderr_log("Shutdown save failed; recovery files retained. No automatic restart.\n");
+            exit(1);
+        }
 
         if (restart_flag) {
             char* argbuf[MAX_LISTEN_PORTS + 3];
@@ -934,6 +950,9 @@ void shovechars(int portc, int* portv)
     printf("Max FDs = %d\n", openfiles_max);
 
     avail_descriptors = openfiles_max - 5;
+    if (!control_open()) {
+        exit(1);
+    }
 
     while (shutdown_flag == 0) {
         gettimeofday(&current_time, (struct timezone*)0);
@@ -999,6 +1018,7 @@ void shovechars(int portc, int* portv)
             timeout.tv_usec = (tp_pause_min % 1000) * 1000L;
         }
         gettimeofday(&sel_in, NULL);
+        control_select(&input_set, &maxd, &timeout);
         if (select(maxd, &input_set, &output_set,
                 (fd_set*)0, &timeout)
             < 0) {
@@ -1008,6 +1028,10 @@ void shovechars(int portc, int* portv)
             }
         } else {
             time(&current_systime);
+            local_control_dispatch(&input_set);
+            if (shutdown_flag) {
+                break;
+            }
             gettimeofday(&sel_out, NULL);
             sel_out.tv_usec -= sel_in.tv_usec;
             sel_out.tv_sec -= sel_in.tv_sec;

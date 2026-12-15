@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import socket
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -47,12 +48,40 @@ def stop(signum, frame):
     Path("muf/macros.PANIC").write_text("saved macros")
     sys.exit(0)
 signal.signal(signal.SIGTERM, stop)
+Path("run").mkdir(mode=0o700, exist_ok=True)
+control = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+Path("run/control.sock").unlink(missing_ok=True)
+control.bind("run/control.sock")
+Path("run/control.sock").chmod(0o600)
+control.listen()
+def answer(connection, request, verb, state, detail="ok"):
+    packet = f"MUCKCTL 1 {request} {verb} {state} pid={os.getpid()} {detail}\\n"
+    connection.send(packet.encode())
+    return packet
 output.write_bytes(b"checkpoint\\n***END OF DUMP***\\n")
 Path("netmuck.pid").write_text(str(os.getpid()))
 while True:
-    for listener in select.select(listeners, [], [], 0.1)[0]:
+    for listener in select.select([*listeners, control], [], [], 0.1)[0]:
         connection, _ = listener.accept()
-        connection.close()
+        with connection:
+            if listener is not control:
+                continue
+            magic, version, request, verb = connection.recv(256).decode().split()
+            if verb == "status":
+                answer(connection, request, verb, "completed", "ready capabilities=status,shutdown,query")
+            elif verb == "shutdown":
+                answer(connection, request, verb, "accepted")
+                output.write_bytes(b"saved\\n***END OF DUMP***\\n")
+                Path("muf/macros").write_text("saved macros")
+                Path("data/deltas-file").unlink(missing_ok=True)
+                packet = f"MUCKCTL 1 {request} shutdown completed pid={os.getpid()} ok\\n"
+                Path("run/control.shutdown").write_text(packet)
+                Path("run/control.shutdown").chmod(0o600)
+                connection.send(packet.encode())
+                Path("run/control.sock").unlink()
+                sys.exit(0)
+            else:
+                answer(connection, request, verb, "failed", "unknown-request")
 """
 
 
@@ -502,6 +531,110 @@ class ControlTests(unittest.TestCase):
         with self.assertRaises(ctl.ControlError):
             ctl.backup(replace(self.settings, backup_dir=self.root / "data/backups"), "")
 
+    def test_missing_channel_and_failed_save_never_signal_or_restart(self):
+        for result in (ctl.ControlUnavailable("unavailable"),
+                       ctl.ControlReply("a" * 32, "shutdown", "failed", 123, "save-failed")):
+            with self.subTest(result=result), patch.object(ctl, "running_pid", return_value=123), \
+                    patch.object(ctl, "control_request") as request, \
+                    patch.object(ctl.os, "kill") as signal_process, patch.object(ctl, "start") as start:
+                if isinstance(result, Exception):
+                    request.side_effect = result
+                else:
+                    request.return_value = result
+                self.assertEqual(self.command("restart"), 1)
+                signal_process.assert_not_called()
+                start.assert_not_called()
+
+    def test_pid_exiting_during_identity_check_is_rechecked_not_assumed_stopped(self):
+        for state in ("Z", "S"):
+            with self.subTest(state=state), \
+                    patch.object(Path, "read_text", side_effect=["123 (netmuck) R", f"123 (netmuck) {state}"]), \
+                    patch.object(Path, "resolve", side_effect=FileNotFoundError):
+                if state == "Z":
+                    self.assertIsNone(ctl.verified_pid(self.settings, 123))
+                else:
+                    with self.assertRaisesRegex(ctl.ControlError, "Cannot verify live PID"):
+                        ctl.verified_pid(self.settings, 123)
+
+    def test_wait_for_authenticated_pid_does_not_require_exiting_process_executable(self):
+        with patch.object(Path, "read_text", side_effect=["123 (netmuck) R", "123 (netmuck) Z"]), \
+                patch.object(ctl, "verified_pid", side_effect=AssertionError("identity may disappear during exit")), \
+                patch.object(ctl.time, "sleep"):
+            ctl.wait_stopped(self.settings, 123, ctl.time.monotonic() + 1)
+
+    def test_explicit_emergency_stop_uses_sigterm_and_leaves_panic_dump(self):
+        settings = replace(self.settings, ports=(free_port(),), timeout=5)
+        self.launch(settings)
+        pid = ctl.running_pid(settings)
+        try:
+            (self.root / "netmuck.pid").unlink()
+            with patch.object(ctl.os, "kill", wraps=os.kill) as signal_process:
+                ctl.emergency_stop(settings)
+            signal_process.assert_called_once_with(pid, ctl.signal.SIGTERM)
+            self.assertTrue(Path(str(settings.db_out) + ".PANIC").exists())
+            self.assertFalse((self.root / "run/control.shutdown").exists())
+        finally:
+            (self.root / "netmuck.pid").write_text(str(pid))
+            if ctl.running_pid(settings) is not None:
+                ctl.emergency_stop(settings)
+
+    def test_graceful_stop_without_pid_file_records_queryable_completion(self):
+        settings = replace(self.settings, ports=(free_port(),), timeout=5)
+        self.launch(settings)
+        pid = ctl.running_pid(settings)
+        try:
+            (self.root / "netmuck.pid").unlink()
+            with patch.object(ctl.uuid, "uuid4") as generate:
+                generate.return_value.hex = "a" * 32
+                ctl.stop(settings)
+            reply = ctl.shutdown_receipt(settings, "a" * 32, pid)
+            self.assertEqual(reply.state, "completed")
+            self.assertEqual(self.command("control-status", "a" * 32), 0)
+            self.assertFalse(Path(str(settings.db_out) + ".PANIC").exists())
+        finally:
+            (self.root / "netmuck.pid").write_text(str(pid))
+            if ctl.running_pid(settings) is not None:
+                ctl.emergency_stop(settings)
+
+    def test_control_client_rejects_foreign_uid_and_unconfirmed_completion(self):
+        runtime = self.root / "run"
+        runtime.mkdir(mode=0o700)
+        request_id = "a" * 32
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
+            listener.bind(str(runtime / "control.sock"))
+            (runtime / "control.sock").chmod(0o600)
+            for uid, response in ((os.geteuid() + 1, None), (os.geteuid(), TimeoutError("timed out")),
+                                  (os.geteuid(), (b"", [], 0, None))):
+                with self.subTest(uid=uid, response=response), patch.object(ctl.socket, "socket") as create, \
+                        patch.object(ctl, "verified_pid", return_value=123), patch.object(ctl.os, "kill") as signal_process:
+                    channel = create.return_value.__enter__.return_value
+                    channel.getsockopt.return_value = struct.pack("3i", 123, uid, os.getegid())
+                    if isinstance(response, Exception):
+                        channel.recvmsg.side_effect = response
+                    else:
+                        channel.recvmsg.return_value = response
+                    with self.assertRaisesRegex(ctl.ControlError, "control-status " + request_id):
+                        ctl.control_request(self.settings, "shutdown", request_id)
+                    if uid != os.geteuid():
+                        channel.sendall.assert_not_called()
+                    signal_process.assert_not_called()
+
+    def test_control_receipt_is_validated_even_when_its_request_id_differs(self):
+        runtime = self.root / "run"
+        runtime.mkdir(mode=0o700)
+        path = runtime / "control.shutdown"
+        for content in (b"partial receipt", b"garbage version another-id",
+                        b"MUCKCTL 1 " + b"b" * 32 + b" status completed pid=123 ok\n"):
+            with self.subTest(content=content):
+                path.write_bytes(content)
+                path.chmod(0o600)
+                with self.assertRaises(ctl.ControlError):
+                    ctl.shutdown_receipt(self.settings, "a" * 32)
+        path.write_bytes(b"MUCKCTL 1 " + b"b" * 32 + b" shutdown completed pid=123 ok\n")
+        self.assertIsNone(ctl.shutdown_receipt(self.settings, "a" * 32))
+        with self.assertRaisesRegex(ctl.ControlError, "authenticated server PID"):
+            ctl.shutdown_receipt(self.settings, "b" * 32, 456)
+
     def test_compatibility_restart_accepts_inherited_server_pid(self):
         port = free_port()
         self.config.write_text(f"[muck]\nports = {port}\ntimeout = 5\n")
@@ -541,7 +674,8 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(self.command("status", "--test"), 0)
             self.assertEqual(self.command("restart", "--test"), 0)
             self.assertEqual(self.command("stop", "--test"), 0)
-            self.assertTrue((test_root / "data/std-db.test.PANIC").exists())
+            self.assertEqual((test_root / "data/std-db.test").read_bytes(), b"saved\n" + ctl.END + b"\n")
+            self.assertFalse((test_root / "data/std-db.test.PANIC").exists())
             self.assertFalse((test_root / "data/std-db.new").exists())
             self.assertEqual(self.command("status", "--test"), 1)
             for path, contents in before.items():

@@ -4,8 +4,10 @@
 #include "db.h"
 #include "defaults.h"
 #include "externs.h"
+#include "control.h"
 
 #include <stdlib.h>
+#include <unistd.h>
 
 const char* tp_dumpwarn_mesg = DUMPWARN_MESG;
 const char* tp_deltawarn_mesg = DELTAWARN_MESG;
@@ -395,17 +397,42 @@ void tune_save_parms_to_file(FILE* f)
 
 void tune_save_parmsfile()
 {
-    FILE* f;
+    (void)tune_save_parmsfile_checked();
+}
 
-    f = fopen(PARMFILE_NAME, "w");
+int tune_save_parmsfile_checked(void)
+{
+    char temporary[] = PARMFILE_NAME ".XXXXXX";
+    int fd = mkstemp(temporary);
+    if (fd < 0) {
+        log_status("Couldn't create parameters file beside %s!\n", PARMFILE_NAME);
+        return 0;
+    }
+    FILE* f = fdopen(fd, "w");
     if (!f) {
-        log_status("Couldn't open file %s!\n", PARMFILE_NAME);
-        return;
+        close(fd);
+        unlink(temporary);
+        log_status("Couldn't open parameters stream for %s!\n", PARMFILE_NAME);
+        return 0;
     }
 
     tune_save_parms_to_file(f);
 
-    fclose(f);
+    int saved = !ferror(f);
+    if (fflush(f) != 0 || fsync(fileno(f)) != 0) {
+        saved = 0;
+    }
+    if (fclose(f) != 0) {
+        saved = 0;
+    }
+    if (saved && (rename(temporary, PARMFILE_NAME) < 0 || !sync_parent_directory(PARMFILE_NAME))) {
+        saved = 0;
+    }
+    if (!saved) {
+        log_status("Couldn't save parameters to %s!\n", PARMFILE_NAME);
+    }
+    unlink(temporary);
+    return saved;
 }
 
 const char*
