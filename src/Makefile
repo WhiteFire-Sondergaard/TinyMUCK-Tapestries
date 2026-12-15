@@ -1,4 +1,3 @@
-# Generated automatically from Makefile.in by configure.
 #!/bin/make -f
 # $Header: /home/foxen/CR/FB/src/RCS/Makefile.in,v 1.1 1996/06/12 03:17:02 foxen Exp $
 
@@ -39,7 +38,7 @@ INCLUDE= ${ROOT}/include
 DEST=${ROOT}/bin
 
 # #######################################################################
-# 		Variables set by the configure script.
+# 		Compiler and libraries.
 # #######################################################################
 CC=gcc
 DEFS=-DHAVE_CONFIG_H
@@ -199,8 +198,7 @@ clean:
 	${RM} ${OBJ} core version.o ${LOBJ} ${SOBJ} resolver.o
 
 cleaner: clean
-	${RM} Makefile config.status ${INCLUDE}/autoconf.h ${TARGETS}
-	cp Makefile.cfg Makefile
+	${RM} ${TARGETS}
 
 clobber: cleaner
 	${RM} tags *~ *.bak *.orig
@@ -208,8 +206,6 @@ clobber: cleaner
 nuke:
 	${RM} ${OBJ} core version.o
 	${RM} ${TARGETS} tags *~ *.bak *.orig
-	${RM} Makefile config.status ${INCLUDE}/autoconf.h
-	cp Makefile.cfg Makefile
 	-${CLEAN} *
 
 install: all

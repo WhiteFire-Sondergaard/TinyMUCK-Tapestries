@@ -6,8 +6,7 @@ This is the TinyMUCK server that Tapestries MUCK uses. It is based on the TinyMU
 
 Copyrights and licenses vary from public domain to specific licenses with their own terms.
 Please see individual files for more information.
-For my (WhiteFire's) contributions: Public domain.
-Because of the varied licenses GPL code can not sanely be added to the project.
+For my (WhiteFire's) contributions: Public domain unless a file states otherwise.
 
 ## Project status and building
 
@@ -17,7 +16,7 @@ If you are trying to build this on anything other than a fairly modern Linux box
 
 There is no GitHub Wiki because Tapestries has its own [wiki](https://www.fur.com/tapestries).
 
-**`./configure` is BROKEN.** It will ruin your `Makefile` at the very least. It's not been updated in years. Feel free to fix this. :3
+The obsolete configure scripts have been removed. Build using `src/Makefile`.
 
 ## Logging and TLS errors
 

@@ -34,8 +34,9 @@ ref /_reg/lib/zoneadmin:cmd-@zoneadmin(#83424FWLM3)
 
 ## Source import
 
-The `.muf` files were copied unchanged from the corresponding `<dbref>.m` files
-in `/home/wfire/Tap/2026_11_17/tap/muf`.
+The `.muf` files were imported from the corresponding `<dbref>.m` files
+in `/home/wfire/Tap/2026_11_17/tap/muf`. WhiteFire's programs have since had
+their license notices updated to MIT.
 
 All 21 distinct programs registered above are included, named after their
 object names with the `.muf` extension. The `wfcommand-1.3.0` and `wfcommand-test`
