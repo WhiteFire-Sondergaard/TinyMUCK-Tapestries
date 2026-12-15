@@ -9,23 +9,85 @@ This directory is the starting layout for a MUCK instance:
 
 ## Seed database description
 
-[seed.example.yaml](seed.example.yaml) illustrates the proposed v1 seed format.
+[seed.example.yaml](seed.example.yaml) is the supported **minimal seed**.
 [SEED_FORMAT.md](SEED_FORMAT.md) documents object identities, typed properties,
 MUF sources, macros, scoped registration names, and dbref remapping. V1 creates
 fresh testing/new-system seeds; any later export is for sharing an extended
 seed, not backing up or faithfully importing an existing system.
 
 The example starts in Start, provides `out` to a main gathering area, and
-includes a candidate `lsedit` command with its library sources and a global
-`@register` command for managing registrations. Production library definition
-metadata has been [curated](muf_library/library-metadata.yaml);
-it still needs incorporating into the example before testing compilation.
+includes `lsedit` with its six required libraries, two macro helpers, and a global
+`@register` command. Their definition properties and flags are incorporated from
+the [curated metadata](muf_library/library-metadata.yaml). This seventeen-object
+seed will remain available when a separate, larger developer/testing seed is
+added later; collecting a library does not automatically install it.
 
-This is a format/design starting point, **not a complete or generated seed**.
-The YAML generator is not implemented yet. Its required guarantees are valid
-YAML/references and a loadable database; loader/sanity integration tests should
-verify these. Library compilation is a separate test. Reproducibility excludes
-only player password-field contents, never the rest of the seed.
+### Generating a fresh instance
+
+[seed_db.py](seed_db.py) requires Python 3.10+ and PyYAML. Install the
+[dependency](requirements.txt) into your preferred virtual environment, then:
+
+```sh
+python3 -m pip install -r base/requirements.txt
+python3 base/seed_db.py base/seed.example.yaml --check
+python3 base/seed_db.py base/seed.example.yaml --output /srv/muck/new-instance
+```
+
+`--check` validates without prompting or writing files and prints a JSON
+assignment/dependency report. A normal build privately prompts twice for each
+player's password and hashes it with the system `libcrypt`. There are no
+distributed login credentials. For unattended builds, either provide an explicit
+private [password map](SEED_FORMAT.md#tuning-and-credentials) or disable accounts
+without supplied credentials:
+
+```sh
+python3 base/seed_db.py base/seed.example.yaml \
+    --password-map /private/password-map.yaml --output /srv/muck/new-instance
+python3 base/seed_db.py base/seed.example.yaml \
+    --allow-missing-passwords --output /srv/muck/throwaway-instance
+```
+
+The output directory must **not exist**; its parent must exist. Generation stages
+private files and publishes the completed directory without overwriting an
+instance. Output contains:
+
+- `data/std-db.db`: a full, uncompressed Foxen5 database.
+- `muf/<dbref>.m` and `muf/macros`: remapped sources and selected global macros.
+- `data/parmfile.cfg`: the complete effective tuning table.
+- The bundled player-facing text files and required compression wordlist.
+- An empty `logs/` directory and credential-free `seed-report.json`.
+
+No binary is launched or copied. Install `netmuck` and `resolver` into the
+generated directory and use a controller configuration pointing there, or
+override the instance directory explicitly:
+
+```sh
+python3 base/muckctl.py start --game-dir /srv/muck/new-instance --ports 14201
+```
+
+The initial administrator is `SeedWizard` at `#1`. A missing-password build uses
+`!`, which cannot authenticate. Before starting it for interactive use, enable
+the account offline:
+
+```sh
+python3 base/muckctl.py password-reset SeedWizard --game-dir /srv/muck/throwaway-instance
+```
+
+The generator validates schema, topology, dependencies and backend values.
+All non-credential file contents are reproducible; only structurally identified
+player password records are excluded. The isolated integration test loads and
+sanity-checks the actual database, compiles all ten programs, takes `out`, creates
+a registration, and edits/saves a list using `lsedit`. Generation itself does not
+promise compilation or functional correctness of arbitrary additional programs.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_seed_db test_muckctl
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests SEED_SERVER_TESTS=1 python3 -m unittest test_seed_db
+```
+
+The second command requires the server's existing 32-bit compiler/linker
+dependencies and builds in a temporary directory, never over the working
+server binary. It opens no network listeners.
 
 ## Control command
 
@@ -33,7 +95,7 @@ only player password-field contents, never the rest of the seed.
 Linux. Configure defaults in [muckctl.ini](muckctl.ini), put an executable
 `netmuck` and `resolver` in the game directory, and supply a complete
 `data/std-db.db`. TLS listeners also require the server's TLS certificate/key
-files. The seed layout is not yet a runnable database.
+files. Generate a database as described above before starting a fresh instance.
 Password reset additionally uses the system `libcrypt` bcrypt implementation,
 the same library used by the server; it does not depend on Python's removed
 `crypt` module.
@@ -165,7 +227,7 @@ original database, including its old credentials. Protect and retain it only as
 long as needed. The command never prints a password or hash. `--dry-run` performs
 the safety/record checks without prompting or creating a backup.
 
-Seed generation will support an explicit `--allow-missing-passwords` option
+Seed generation supports an explicit `--allow-missing-passwords` option
 that writes the nonempty `!` disabled-login marker for unspecified accounts.
 The server rejects all missing, empty, malformed, and noncanonical stored hashes
 before hashing, including for `#1`. Login also rejects an empty supplied
@@ -173,7 +235,6 @@ password, even if its stored bcrypt hash is valid. Only canonical bcrypt
 `$2a$`/`$2b$`/`$2y$` hashes with cost 10-12 are accepted; legacy hashes require a
 reset. Wizards cannot set blank passwords. Reset replaces the disabled marker
 or other invalid hash with a usable hash.
-This seed-generator option remains a design requirement, not implemented code.
 
 Databases and private credential maps belong outside the source repository.
 Ignore rules cover conventional local runtime/map names as a secondary guard,
@@ -193,7 +254,7 @@ python3 -m unittest discover -s tests -p 'test_muckctl.py'
   coordination with the server's existing in-game restart behavior.
 - [ ] Log file rotation: rotation/retention for server logs, accounting for
   open file descriptors so the server continues logging correctly.
-- [ ] Implement seed YAML validation and generation of a loadable fresh database
-  using the [proposed format](SEED_FORMAT.md), with isolated loader/sanity tests.
+- [ ] Add a separate extended seed containing the collected libraries for MUF
+  development/testing, while preserving the minimal seed.
 - [ ] Consider later export of selected objects/dependencies as a shareable
   extended seed; full-system backup/import is outside v1.

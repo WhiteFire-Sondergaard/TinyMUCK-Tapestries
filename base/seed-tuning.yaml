@@ -1,0 +1,260 @@
+# Foxen5 backend defaults from src/tune.c; RWHO credentials/server intentionally empty.
+aging_time:
+  type: duration
+  value: 7776000
+allow_listeners:
+  type: boolean
+  value: true
+allow_listeners_env:
+  type: boolean
+  value: true
+allow_listeners_obj:
+  type: boolean
+  value: true
+allow_zombies:
+  type: boolean
+  value: true
+clean_interval:
+  type: duration
+  value: 900
+command_burst_size:
+  type: integer
+  value: 500
+command_time_msec:
+  type: integer
+  value: 1000
+commands_per_time:
+  type: integer
+  value: 2
+compatible_priorities:
+  type: boolean
+  value: true
+cpennies:
+  type: string
+  value: Pennies
+cpenny:
+  type: string
+  value: Penny
+dark_sleepers:
+  type: boolean
+  value: false
+dbdump_warning:
+  type: boolean
+  value: true
+deltadump_warning:
+  type: boolean
+  value: true
+deltawarn_mesg:
+  type: string
+  value: '## Game will pause to save changed objects in a few minutes. ##'
+diskbase_propvals:
+  type: boolean
+  value: true
+do_mpi_parsing:
+  type: boolean
+  value: true
+dump_interval:
+  type: duration
+  value: 14400
+dump_warntime:
+  type: duration
+  value: 120
+dumpdeltas_mesg:
+  type: string
+  value: '## Saving changed objects ##'
+dumpdone_mesg:
+  type: string
+  value: '## Save complete. ##'
+dumping_mesg:
+  type: string
+  value: '## Pausing to save database. This may take a while. ##'
+dumpwarn_mesg:
+  type: string
+  value: '## Game will pause to save the database in a few minutes. ##'
+exit_cost:
+  type: integer
+  value: 1
+exit_darking:
+  type: boolean
+  value: true
+force_mlev1_name_notify:
+  type: boolean
+  value: true
+free_frames_pool:
+  type: integer
+  value: 8
+huh_mesg:
+  type: string
+  value: Huh?  (Type "help" for help.)
+idle_boot_mesg:
+  type: string
+  value: Autodisonnecting for inactivity.
+idleboot:
+  type: boolean
+  value: true
+instr_slice:
+  type: integer
+  value: 2000
+kill_base_cost:
+  type: integer
+  value: 100
+kill_bonus:
+  type: integer
+  value: 50
+kill_min_cost:
+  type: integer
+  value: 10
+leave_mesg:
+  type: string
+  value: Come back later!
+link_cost:
+  type: integer
+  value: 1
+listen_mlev:
+  type: integer
+  value: 3
+lock_envcheck:
+  type: boolean
+  value: false
+log_commands:
+  type: boolean
+  value: true
+log_failed_commands:
+  type: boolean
+  value: false
+log_interactive:
+  type: boolean
+  value: true
+log_programs:
+  type: boolean
+  value: true
+look_propqueues:
+  type: boolean
+  value: false
+lookup_cost:
+  type: integer
+  value: 0
+max_delta_objs:
+  type: integer
+  value: 20
+max_instr_count:
+  type: integer
+  value: 20000
+max_loaded_objs:
+  type: integer
+  value: 5
+max_object_endowment:
+  type: integer
+  value: 100
+max_pennies:
+  type: integer
+  value: 10000
+max_plyr_processes:
+  type: integer
+  value: 32
+max_process_limit:
+  type: integer
+  value: 400
+maxidle:
+  type: duration
+  value: 7200
+monolithic_interval:
+  type: duration
+  value: 86400
+mpi_max_commands:
+  type: integer
+  value: 2048
+mpi_strict_permissions:
+  type: boolean
+  value: false
+muckname:
+  type: string
+  value: NoNameMUCK
+object_cost:
+  type: integer
+  value: 10
+pause_min:
+  type: integer
+  value: 100
+pennies:
+  type: string
+  value: pennies
+penny:
+  type: string
+  value: penny
+penny_rate:
+  type: integer
+  value: 8
+periodic_program_purge:
+  type: boolean
+  value: true
+player_start:
+  type: ref
+  value:
+    ref: global
+playermax:
+  type: boolean
+  value: false
+playermax_bootmesg:
+  type: string
+  value: Sorry, but there are too many players online.  Please try reconnecting in a few minutes.
+playermax_limit:
+  type: integer
+  value: 56
+playermax_warnmesg:
+  type: string
+  value: You likely won't be able to connect right now, since too many players are online.
+realms_control:
+  type: boolean
+  value: false
+register_mesg:
+  type: string
+  value: Sorry, you can get a character by e-mailing XXXX@machine.net.address with a charname and password.
+registration:
+  type: boolean
+  value: true
+restrict_kill:
+  type: boolean
+  value: true
+room_cost:
+  type: integer
+  value: 10
+rwho_interval:
+  type: duration
+  value: 240
+rwho_passwd:
+  type: string
+  value: ''
+rwho_server:
+  type: string
+  value: ''
+secure_teleport:
+  type: boolean
+  value: false
+secure_who:
+  type: boolean
+  value: false
+start_pennies:
+  type: integer
+  value: 50
+support_rwho:
+  type: boolean
+  value: false
+teleport_to_player:
+  type: boolean
+  value: true
+thing_darking:
+  type: boolean
+  value: true
+use_hostnames:
+  type: boolean
+  value: false
+who_doing:
+  type: boolean
+  value: true
+who_hides_dark:
+  type: boolean
+  value: true
+wiz_vehicles:
+  type: boolean
+  value: false

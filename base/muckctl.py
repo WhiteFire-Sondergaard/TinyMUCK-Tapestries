@@ -454,10 +454,15 @@ def password_field(stream: BinaryIO, username: str) -> tuple[int, int, bytes]:
     return matches[0]
 
 
+def canonical_password_hash(hashed: bytes) -> bool:
+    return bool(re.fullmatch(rb"\$2[aby]\$1[0-2]\$[./A-Za-z0-9]{53}", hashed)
+                and hashed[28] in b".Oeu" and hashed[59] in b".CGKOSWaeimquy26")
+
+
 def hash_password(password: str) -> bytes:
     library_name = ctypes.util.find_library("crypt")
     if library_name is None:
-        raise ControlError("libcrypt is required for bcrypt password reset")
+        raise ControlError("libcrypt is required for bcrypt password hashing")
     library = ctypes.CDLL(library_name)
     try:
         gensalt, crypt = library.crypt_gensalt, library.crypt
@@ -471,8 +476,7 @@ def hash_password(password: str) -> bytes:
     if not salt:
         raise ControlError("libcrypt could not generate a bcrypt salt")
     hashed = crypt(password.encode("ascii"), salt)
-    if (not hashed or not re.fullmatch(rb"\$2[aby]\$1[0-2]\$[./A-Za-z0-9]{53}", hashed)
-            or hashed[28] not in b".Oeu" or hashed[59] not in b".CGKOSWaeimquy26"):
+    if not hashed or not canonical_password_hash(hashed):
         raise ControlError("libcrypt could not generate a canonical bcrypt hash")
     return hashed
 

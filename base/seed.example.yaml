@@ -1,14 +1,12 @@
-# Illustrative v1 seed; the build/export command does not exist yet.
+# Minimal supported seed: Start, gathering area, lsedit and @register.
 version: 1
 database:
   format: foxen5
   epoch: 0
-
 tuning:
   player_start:
     type: ref
     value: {ref: start_room}
-
 objects:
   global:
     dbref: 0
@@ -17,9 +15,19 @@ objects:
     name: Global Environment
     owner: {ref: admin}
     location: {special: nothing}
-    contents: [{ref: start_room}, {ref: gathering_area}]
-    exits: [{ref: exit_lsedit}, {ref: exit_register}]
-
+    contents:
+    - {ref: start_room}
+    - {ref: gathering_area}
+    exits:
+    - {ref: exit_lsedit}
+    - {ref: exit_register}
+    properties:
+      /_defs/__muck:
+        type: string
+        value: Tapestries
+      /_defs/gettimestamp:
+        type: string
+        value: timestamps
   admin:
     dbref: 1
     source_dbref: 1
@@ -32,17 +40,20 @@ objects:
     mucker_level: 3
     pennies: 0
     contents:
-      - {ref: cmd_lsedit}
-      - {ref: cmd_register}
-      - {ref: lib_cases}
-      - {ref: lib_edit}
-      - {ref: lib_editor}
-      - {ref: lib_lmgr}
-      - {ref: lib_stackrng}
-      - {ref: lib_strings}
-      - {ref: macro_compress}
-      - {ref: macro_split}
-
+    - {ref: cmd_lsedit}
+    - {ref: cmd_register}
+    - {ref: lib_cases}
+    - {ref: lib_edit}
+    - {ref: lib_editor}
+    - {ref: lib_lmgr}
+    - {ref: lib_stackrng}
+    - {ref: lib_strings}
+    - {ref: macro_compress}
+    - {ref: macro_split}
+    properties:
+      /_defs/.tellme:
+        type: string
+        value: me @ swap notify
   start_room:
     dbref: 2
     type: room
@@ -50,11 +61,13 @@ objects:
     owner: {ref: admin}
     location: {ref: global}
     flags: [abode, link_ok]
-    contents: [{ref: admin}]
-    exits: [{ref: exit_out}]
+    contents:
+    - {ref: admin}
+    exits:
+    - {ref: exit_out}
     registrations:
-      - name: start
-        scope: {ref: global}
+    - name: start
+      scope: {ref: global}
     properties:
       /_/de:
         type: string
@@ -62,7 +75,6 @@ objects:
       /seed/version:
         type: integer
         value: 1
-
   gathering_area:
     dbref: 3
     type: room
@@ -71,35 +83,35 @@ objects:
     location: {ref: global}
     flags: [abode, link_ok]
     registrations:
-      - name: main
-        scope: {ref: global}
+    - name: main
+      scope: {ref: global}
     properties:
       /_/de:
         type: string
         value: The main gathering area of the new system.
-
   exit_out:
     type: exit
     name: out
     owner: {ref: admin}
     location: {ref: start_room}
-    destinations: [{ref: gathering_area}]
-
+    destinations:
+    - {ref: gathering_area}
   exit_lsedit:
     source_dbref: 944
     type: exit
-    name: "lsedit;lsedi;lsed;lse"
+    name: lsedit;lsedi;lsed;lse
     owner: {ref: admin}
     location: {ref: global}
-    destinations: [{ref: cmd_lsedit}]
-
+    destinations:
+    - {ref: cmd_lsedit}
   exit_register:
     source_dbref: 962
     type: exit
-    name: "@register;@registe;@regist;@regis;@regi;@reg"
+    name: '@register;@registe;@regist;@regis;@regi;@reg'
     owner: {ref: admin}
     location: {ref: global}
-    destinations: [{ref: cmd_register}]
+    destinations:
+    - {ref: cmd_register}
     properties:
       /_/lok:
         type: lock
@@ -107,11 +119,10 @@ objects:
           not:
             property:
               path: /@guest?
-              value: "yes"
+              value: 'yes'
       /_/fl:
         type: string
-        value: "I'm sorry, the guest characters can not use this command."
-
+        value: I'm sorry, the guest characters can not use this command.
   cmd_register:
     source_dbref: 963
     type: program
@@ -126,53 +137,58 @@ objects:
       /_/de:
         type: string
         value: A scroll containing a spell called cmd-@register
-
   cmd_lsedit:
     source_dbref: 943
     type: program
     name: cmd-lsedit
     owner: {ref: admin}
     location: {ref: admin}
-    flags: [link_ok]
-    mucker_level: 3
+    flags: [wizard, link_ok]
+    mucker_level: 2
     source:
       file: muf_library/cmd-lsedit.muf
     registrations:
-      - name: cmd/lsedit
-        scope: {ref: global}
-
+    - name: cmd/lsedit
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called cmd-lsedit
+      /_version:
+        type: string
+        value: '1.4'
   lib_cases:
     source_dbref: 15157
     type: program
     name: lib-cases
     owner: {ref: admin}
     location: {ref: admin}
-    flags: [link_ok]
+    flags: []
     mucker_level: 3
     source:
       file: muf_library/lib-cases.muf
     registrations:
-      - name: lib/case
-        scope: {ref: global}
+    - name: lib/case
+      scope: {ref: global}
     properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-cases
       /_defs/case:
         type: string
         value: begin dup
-      /_defs/when:
-        type: string
-        value: if pop
-      /_defs/end:
-        type: string
-        value: break then dup
       /_defs/default:
         type: string
         value: pop 1 if
+      /_defs/end:
+        type: string
+        value: break then dup
       /_defs/endcase:
         type: string
         value: pop pop 1 until
-
-  # These sources cover lsedit's direct and transitive includes. Authoritative
-  # /_defs/ properties still need to be supplied before claiming it compiles.
+      /_defs/when:
+        type: string
+        value: if pop
   lib_edit:
     source_dbref: 15158
     type: program
@@ -184,9 +200,66 @@ objects:
     source:
       file: muf_library/lib-edit.muf
     registrations:
-      - name: lib/edit
-        scope: {ref: global}
-
+    - name: lib/edit
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-edit
+      /_defs/EDITcenter:
+        type: string
+        value: '"$lib/edit" match "EDITcenter" call'
+      /_defs/EDITcopy:
+        type: string
+        value: '"$lib/edit" match "EDITcopy" call'
+      /_defs/EDITdisplay:
+        type: string
+        value: '"$lib/edit" match "EDITdisplay" call'
+      /_defs/EDITfmt_rng:
+        type: string
+        value: '"$lib/edit" match "EDITfmt_rng" call'
+      /_defs/EDITformat:
+        type: string
+        value: '"$lib/edit" match "EDITformat" call'
+      /_defs/EDITindent:
+        type: string
+        value: '"$lib/edit" match "EDITindent" call'
+      /_defs/EDITjoin:
+        type: string
+        value: '"$lib/edit" match "EDITjoin" call'
+      /_defs/EDITjoin_rng:
+        type: string
+        value: '"$lib/edit" match "EDITjoin_rng" call'
+      /_defs/EDITleft:
+        type: string
+        value: '"$lib/edit" match "EDITleft" call'
+      /_defs/EDITlist:
+        type: string
+        value: '"$lib/edit" match "EDITlist" call'
+      /_defs/EDITmove:
+        type: string
+        value: '"$lib/edit" match "EDITmove" call'
+      /_defs/EDITreplace:
+        type: string
+        value: '"$lib/edit" match "EDITreplace" call'
+      /_defs/EDITright:
+        type: string
+        value: '"$lib/edit" match "EDITright" call'
+      /_defs/EDITsearch:
+        type: string
+        value: '"$lib/edit" match "EDITsearch" call'
+      /_defs/EDITshuffle:
+        type: string
+        value: '"$lib/edit" match "EDITshuffle" call'
+      /_defs/EDITsort:
+        type: string
+        value: '"$lib/edit" match "EDITsort" call'
+      /_defs/EDITsplit:
+        type: string
+        value: '"$lib/edit" match "EDITsplit" call'
+      /_docs:
+        type: string
+        value: '@list $lib/edit=1-80'
   lib_editor:
     source_dbref: 15159
     type: program
@@ -198,23 +271,152 @@ objects:
     source:
       file: muf_library/lib-editor.muf
     registrations:
-      - name: lib/editor
-        scope: {ref: global}
-
+    - name: lib/editor
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-editor
+      /_defs/editor:
+        type: string
+        value: '"$lib/editor" match "editor" call'
+      /_defs/editorheader:
+        type: string
+        value: '"$lib/editor" match "editorheader" call'
+      /_defs/editorloop:
+        type: string
+        value: '"$lib/editor" match "editorloop" call'
+      /_defs/editorparse:
+        type: string
+        value: '"$lib/editor" match "editorparse" call'
+      /_docs:
+        type: string
+        value: '@list $lib/editor=1-50'
   lib_lmgr:
     source_dbref: 15161
     type: program
     name: lib-lmgr
     owner: {ref: admin}
     location: {ref: admin}
-    flags: [link_ok]
+    flags: [wizard, setuid, link_ok, bound, harduid]
     mucker_level: 3
     source:
       file: muf_library/lib-lmgr.muf
     registrations:
-      - name: lib/lmgr
-        scope: {ref: global}
-
+    - name: lib/lmgr
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-lmgr
+      /_defs/.lmgr-clearelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-clearelem" call'
+      /_defs/.lmgr-clearrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-clearrange" call'
+      /_defs/.lmgr-deletelist:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-deletelist" call'
+      /_defs/.lmgr-deleterange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-deleterange" call'
+      /_defs/.lmgr-extractrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-extractrange" call'
+      /_defs/.lmgr-fullrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-fullrange" call'
+      /_defs/.lmgr-getbrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getbrange" call'
+      /_defs/.lmgr-getcount:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getcount" call'
+      /_defs/.lmgr-getelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getelem" call'
+      /_defs/.lmgr-getlist:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getlist" call'
+      /_defs/.lmgr-getrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getrange" call'
+      /_defs/.lmgr-insertrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-insertrange" call'
+      /_defs/.lmgr-moverange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-moverange" call'
+      /_defs/.lmgr-putbrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putbrange" call'
+      /_defs/.lmgr-putelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putelem" call'
+      /_defs/.lmgr-putrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putrange" call'
+      /_defs/.lmgr-setcount:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-setcount" call'
+      /_defs/lmgr-clearelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-clearelem" call'
+      /_defs/lmgr-clearrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-clearrange" call'
+      /_defs/lmgr-deletelist:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-deletelist" call'
+      /_defs/lmgr-deleterange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-deleterange" call'
+      /_defs/lmgr-extractrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-extractrange" call'
+      /_defs/lmgr-fullrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-fullrange" call'
+      /_defs/lmgr-getbrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getbrange" call'
+      /_defs/lmgr-getcount:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getcount" call'
+      /_defs/lmgr-getelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getelem" call'
+      /_defs/lmgr-getlist:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getlist" call'
+      /_defs/lmgr-getrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-getrange" call'
+      /_defs/lmgr-insertrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-insertrange" call'
+      /_defs/lmgr-moverange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-moverange" call'
+      /_defs/lmgr-putbrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putbrange" call'
+      /_defs/lmgr-putelem:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putelem" call'
+      /_defs/lmgr-putrange:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-putrange" call'
+      /_defs/lmgr-setcount:
+        type: string
+        value: '"$lib/lmgr" match "lmgr-setcount" call'
+      /_docs:
+        type: string
+        value: '@list $lib/lmgr=1-50'
+      /_lib-version:
+        type: string
+        value: '1.2'
   lib_stackrng:
     source_dbref: 15169
     type: program
@@ -226,9 +428,39 @@ objects:
     source:
       file: muf_library/lib-stackrng.muf
     registrations:
-      - name: lib/stackrng
-        scope: {ref: global}
-
+    - name: lib/stackrng
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called lib-stackrng
+      /_defs/popn:
+        type: string
+        value: '"$lib/stackrng" match "popoffn" call'
+      /_defs/sr-catrng:
+        type: string
+        value: '"$lib/stackrng" match "catranges" call'
+      /_defs/sr-copyrng:
+        type: string
+        value: '"$lib/stackrng" match "copyrange" call'
+      /_defs/sr-deleterng:
+        type: string
+        value: '"$lib/stackrng" match "deleterange" call'
+      /_defs/sr-extractrng:
+        type: string
+        value: '"$lib/stackrng" match "extractrange" call'
+      /_defs/sr-filterrng:
+        type: string
+        value: '"$lib/stackrng" match "filterrange" call'
+      /_defs/sr-insertrng:
+        type: string
+        value: '"$lib/stackrng" match "insertrange" call'
+      /_defs/sr-poprng:
+        type: string
+        value: '"$lib/stackrng" match "popoffn" call'
+      /_defs/sr-swaprng:
+        type: string
+        value: '"$lib/stackrng" match "swapranges" call'
   lib_strings:
     source_dbref: 15172
     type: program
@@ -240,9 +472,108 @@ objects:
     source:
       file: muf_library/lib-strings.muf
     registrations:
-      - name: lib/strings
-        scope: {ref: global}
-
+    - name: lib/strings
+      scope: {ref: global}
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called stringslib
+      /_defs/.asc:
+        type: string
+        value: '"$lib/strings" match "STRasc" call'
+      /_defs/.blank?:
+        type: string
+        value: striplead not
+      /_defs/.center:
+        type: string
+        value: '"$lib/strings" match "center" call'
+      /_defs/.chr:
+        type: string
+        value: '"$lib/strings" match "STRchr" call'
+      /_defs/.command_parse:
+        type: string
+        value: '"$lib/strings" match "STRparse" call'
+      /_defs/.fillfield:
+        type: string
+        value: '"$lib/strings" match "fillfield" call'
+      /_defs/.left:
+        type: string
+        value: '"$lib/strings" match "left" call'
+      /_defs/.right:
+        type: string
+        value: '"$lib/strings" match "right" call'
+      /_defs/.rsplit:
+        type: string
+        value: '"$lib/strings" match "rsplit" call'
+      /_defs/.singlespace:
+        type: string
+        value: '"$lib/strings" match "sms" call'
+      /_defs/.sls:
+        type: string
+        value: striplead
+      /_defs/.sms:
+        type: string
+        value: '"$lib/strings" match "sms" call'
+      /_defs/.split:
+        type: string
+        value: '"$lib/strings" match "split" call'
+      /_defs/.strip:
+        type: string
+        value: strip
+      /_defs/.stripspaces:
+        type: string
+        value: strip
+      /_defs/.sts:
+        type: string
+        value: striptail
+      /_defs/STRasc:
+        type: string
+        value: '"$lib/strings" match "STRasc" call'
+      /_defs/STRblank?:
+        type: string
+        value: striplead not
+      /_defs/STRcenter:
+        type: string
+        value: '"$lib/strings" match "center" call'
+      /_defs/STRchr:
+        type: string
+        value: '"$lib/strings" match "STRchr" call'
+      /_defs/STRfillfield:
+        type: string
+        value: '"$lib/strings" match "fillfield" call'
+      /_defs/STRleft:
+        type: string
+        value: '"$lib/strings" match "left" call'
+      /_defs/STRparse:
+        type: string
+        value: '"$lib/strings" match "STRparse" call'
+      /_defs/STRright:
+        type: string
+        value: '"$lib/strings" match "right" call'
+      /_defs/STRrsplit:
+        type: string
+        value: '"$lib/strings" match "rsplit" call'
+      /_defs/STRsinglespace:
+        type: string
+        value: '"$lib/strings" match "sms" call'
+      /_defs/STRsls:
+        type: string
+        value: striplead
+      /_defs/STRsms:
+        type: string
+        value: '"$lib/strings" match "sms" call'
+      /_defs/STRsplit:
+        type: string
+        value: '"$lib/strings" match "split" call'
+      /_defs/STRstrip:
+        type: string
+        value: strip
+      /_defs/STRsts:
+        type: string
+        value: striptail
+      /_docs:
+        type: string
+        value: '@list $lib/strings=1-29'
   macro_compress:
     source_dbref: 1207
     type: program
@@ -250,10 +581,13 @@ objects:
     owner: {ref: admin}
     location: {ref: admin}
     flags: [link_ok]
-    mucker_level: 3
+    mucker_level: 2
     source:
       file: muf_library/macro-compress.muf
-
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called compress.muf
   macro_split:
     source_dbref: 1353
     type: program
@@ -261,10 +595,13 @@ objects:
     owner: {ref: admin}
     location: {ref: admin}
     flags: [link_ok]
-    mucker_level: 3
+    mucker_level: 2
     source:
       file: muf_library/macro-split.muf
-
+    properties:
+      /_/de:
+        type: string
+        value: A scroll containing a spell called def-split
 macros:
   compress:
     owner: {ref: admin}

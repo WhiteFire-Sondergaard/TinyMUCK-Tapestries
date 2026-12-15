@@ -64,7 +64,7 @@ program is included even though `sqfuncs` does not itself contain a call.
 ### Starter commands
 
 [cmd-lsedit.muf](cmd-lsedit.muf) was copied unchanged from `943.m` (`#943`) for
-the seed's candidate list-editing command. Its direct includes are `lib/lmgr`,
+the seed's list-editing command. Its direct includes are `lib/lmgr`,
 `lib/editor`, and `lib/strings`; the example also includes the editor's
 transitive `lib/edit` and `lib/stackrng` dependencies. This is an additional
 command, not another entry in the original registered-library list.
@@ -79,8 +79,10 @@ names and guest-exclusion lock, and the program's WIZARD/MUCKER2 flags.
 The [seed example](../seed.example.yaml) supplies registration declarations
 and command exits. The curated [metadata catalog](library-metadata.yaml)
 preserves the definitions and configuration needed to extend that example.
-Those library definitions still need to be incorporated into the example and
-compilation tested.
+The minimal seed incorporates the selected programs' definitions and flags.
+The native integration test compiles all ten included programs and exercises
+both commands, including saving a list with `lsedit`. The larger collection
+remains available for a separate, future extended seed.
 
 ### Curated metadata
 

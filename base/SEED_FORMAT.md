@@ -1,11 +1,13 @@
-# Seed YAML format (proposed v1)
+# Seed YAML format (v1)
 
 ## Scope and status
 
-V1 describes input to a future builder of **fresh databases for testing or new
-systems**. The generator does not exist yet.
-[seed.example.yaml](seed.example.yaml) is an illustrative seventeen-object seed,
-not a manifest of all the collected libraries or a ready-to-run database.
+V1 describes input to [seed_db.py](seed_db.py), which builds **fresh databases for
+testing or new systems**. [Usage and verification](README.md#generating-a-fresh-instance)
+are documented alongside the controller.
+[seed.example.yaml](seed.example.yaml) is the supported seventeen-object minimal
+seed, not a manifest of all the collected libraries. It will remain available
+separately from a future extended developer/testing seed.
 
 An eventual export would help share an extended seed, not back up a live system
 or promise full export/import fidelity. That functionality is not required in
@@ -18,10 +20,13 @@ recorded only to remap legacy sources and macros.
 The initial backend targets the server's **Foxen5** dump format. It emits an
 uncompressed full dump, MUF texts in `muf/<dbref>.m`, and `muf/macros`. The output
 directory is a command option, not part of the seed's logical model. Existing
-output files must not be overwritten without an explicit option.
+output directories are never overwritten; there is deliberately no force option.
 
 Player-facing data files, logs, binaries, and controller configuration remain
-outside this schema. Generation must validate the YAML/references and produce
+outside this schema. The builder copies the bundled text templates and required
+compression dictionary, creates an empty log directory, and leaves binary
+installation and controller configuration to the operator.
+Generation validates the YAML/references and produces
 a database loadable by the target server. Test loadability with the actual
 server in an isolated directory; sanity checking is a useful integration test.
 Successful generation does not promise MUF compilation or functional command
@@ -30,14 +35,15 @@ tests, and must never modify or launch an existing instance.
 The initial layout reserves the global environment at `#0`, the administrator
 at `#1`, and Start at `#2`. Players arrive in Start and take `out` to the main
 gathering area. A global `@register` command manages registrations, and a
-candidate `lsedit` command exercises several core libraries. Library definitions
-and flags are preserved in the [curated metadata catalog](muf_library/library-metadata.yaml);
-incorporating them and testing compilation
-are separate follow-up work, not prerequisites for YAML to describe the objects.
+`lsedit` command exercises several core libraries. Library definitions and flags
+for this minimal subset are incorporated from the
+[curated metadata catalog](muf_library/library-metadata.yaml).
+An isolated native-server integration test verifies loading, sanity, compilation,
+`out`, `@register`, and an `lsedit` save, without opening network listeners.
 
 ## YAML rules
 
-- Use one YAML 1.2 document, safe loading, and no custom tags, aliases, anchors,
+- Use one YAML 1.2 document, safe loading, and no explicit tags, aliases, anchors,
   merge keys, duplicate mapping keys, or unknown schema fields.
 - Object IDs match `[a-z][a-z0-9_]*`. Names shown to players are separate strings.
 - References are mappings, not strings beginning with `#` or YAML tags.
@@ -50,6 +56,12 @@ are separate follow-up work, not prerequisites for YAML to describe the objects.
 - Property paths use one leading `/`, no empty components or trailing `/`, and
   no `:` delimiter. A property may have both a value and child properties.
 - Mapping order has no database meaning. Sequence order is preserved.
+- YAML nesting is limited to 64 levels. Backend numbers are signed 32-bit
+  integers; epochs, timestamps and use counts must be nonnegative.
+- This legacy server interprets high-bit property-string bytes as compression
+  tokens. Property string values and property-lock comparison values must
+  therefore be ASCII; the builder rejects unsupported text rather than
+  corrupting it. YAML and MUF files are UTF-8.
 
 ## Top-level fields
 
@@ -89,7 +101,8 @@ is not a way to tolerate an unresolved reference.
 
 Every object may have:
 
-- `dbref`: a nonnegative output number to pin. Pin the global environment to
+- `dbref`: a nonnegative output number to pin (at most `1000000`, to bound
+  accidental numbering holes). Pin the global environment to
   `0` and the self-owned wizard player to `1`; the server reserves God as `#1`.
 - `source_dbref`: a nonnegative legacy number used for source-text remapping.
   It does **not** reserve an output slot.
@@ -133,6 +146,9 @@ Flag names are lowercase names from the target server, such as `wizard`,
 `quell`, `vehicle`, `zombie`, and `xforcible`. Type-specific aliases such as
 `zone` must be interpreted in context. Unknown names are errors. `flags_extra`
 cannot overlap the type, mucker-level, named-flag, or internal/transient bits.
+V1 accepts only the unnamed persistent gender bits (`0x3000`) through this field.
+Program aliases `setuid`, `bound`, `harduid`, and `autostart` mean `sticky`,
+`builder`, `haven`, and `abode`, respectively; `zone` is a room alias for `zombie`.
 No runtime cache, editor, dirty, or delta bookkeeping flags are serialized.
 
 Type-specific fields:
@@ -155,7 +171,12 @@ locations. If a list is omitted, use ascending assigned dbref order. If supplied
 it must list exactly the appropriate children, without duplicates, and agree
 with every child's `location`. Reject containment cycles. YAML can specify these
 lists to control fresh-seed traversal order; preserving every original list is
-not a v1 requirement. Raw `next` pointers are not part of the YAML interface.
+not a v1 requirement. Raw `next` pointers are not part of the YAML interface. Only the global
+environment may lack a location; garbage must lack one. Programs, exits, and
+garbage cannot contain objects, and a player cannot be inside another player.
+Player homes are rooms; thing homes are rooms, things, or players. Room droptos
+may be rooms, things, `nothing`, or `home`. Exit destinations are live objects
+or `home`; use an empty destination list for an unlinked exit.
 
 ## Properties, registrations, and locks
 
@@ -189,6 +210,10 @@ order. A property test is
 `{property: {path: /some/path, value: "expected string"}}`. These map to the
 server's existing constant, NOT, AND, OR, and string-property boolexp forms.
 Do not represent locks as raw strings containing embedded numeric dbrefs.
+The backend's property-lock parser cannot preserve `&`, `|`, `(`, or `)` in
+property tests, boundary whitespace in test paths, or any whitespace in their
+comparison values. These inputs are rejected. `null` is allowed only as the
+complete lock, not nested inside operators.
 
 Registrations are ordinary reference properties under `/_reg/`, usually on
 `global`. Multiple registrations may refer to one program. Library definitions
@@ -225,9 +250,9 @@ create a command exit: the example separately links global `lsedit` and
 `@register` exits to their command programs. The `@register` action retains its
 production abbreviations and negated `@guest?:yes` property lock.
 
-**MUF text alone is not a complete library description.** The example supplies
-the case definitions described in the comments of
-[lib-cases.muf](muf_library/lib-cases.muf). Other collected libraries may require
+**MUF text alone is not a complete library description.** The minimal seed
+supplies the definition properties and flags for all its selected programs.
+Other collected libraries may require
 properties, flags, registrations, and dependencies not present in their source
 files. Do not assume that copying or compiling the text recreates those.
 The [metadata catalog](muf_library/library-metadata.yaml) preserves this
@@ -269,6 +294,9 @@ regex replacement across arbitrary text:
 - Remap actual `#<number>` object literals, including named calls and literals
   inside macro expansions; do not limit discovery to `#<number> call`.
 - Preserve quoted strings, comments, ordinary integers, and special dbrefs.
+  Comments follow this compiler's non-nested parenthesis rules. Strings cannot
+  cross a line; escaped object literals are remapped, and `$echo` prose is
+  preserved.
 - Resolve `$include` through registrations and inspect global macros and
   `/_defs/` strings when determining dependencies. Strings that intentionally
   carry dbrefs, such as a reflist or an MPI program call, are **not**
@@ -282,6 +310,12 @@ Some dependencies are dynamic and cannot be proven by token inspection.
 Report that limit; successful generation is not a claim that every MUF program
 compiles or works. The retained [macro collection](muf_library/macros) still
 requires owner and program reference remapping before use in a fresh seed.
+The static scan examines conditional branches and definition bodies without
+executing the preprocessor. An unavailable dependency in an unused branch must
+be removed or curated explicitly; no missing-object placeholders are generated.
+Registration lookup follows the declared owner and its location chain. Runtime
+caller-specific scopes and dynamically constructed macro/call names remain
+outside the static guarantee.
 
 ## Tuning and credentials
 
@@ -292,9 +326,15 @@ use that backend version's defaults. The builder materializes the complete
 effective tuning table in the dump, not just supplied overrides, so omitted
 values cannot accidentally inherit a pre-existing parameter file's settings.
 Unknown parameters must produce an explicit unsupported-input error.
+The checked-in [backend defaults](seed-tuning.yaml) are verified against the
+native parameter table by [a small test helper](../tests/dump_seed_tuning.c).
+RWHO is disabled by default, with its server and shared-password defaults
+deliberately empty rather than reproducing the historical shared credential.
+Integer settings use the target table's signed 32-bit domain; durations must
+also be nonnegative. `player_start` must refer to a room.
 
 Seed YAML contains **no passwords, hashes, environment-variable names, or
-credential-file paths**. Credentials are optional external inputs to the future
+credential-file paths**. Credentials are optional external inputs to the
 builder, supplied with an explicit `--password-map /private/password-map.yaml`
 option. Never automatically discover a map, read `.env`, or use a login default.
 
@@ -306,7 +346,7 @@ Hash validation uses the same 60-character `$2a$`/`$2b$`/`$2y$` and cost `10`
 through `12` restrictions as the server's hash-taking password commands.
 
 The map must be a regular, non-symlink file owned by the invoking user, with no
-group/other permissions, and stored outside the repository. Treat it as
+group/other permissions, and stored outside Git working trees. Treat it as
 sensitive credential material, including in backups. Do not log its values.
 The seed and any private map are separate deliverables, never a shared archive
 or an embedded credential section.
@@ -341,7 +381,7 @@ decoupled from existing login credentials, not a complete credential backup.
 ### Offline account recovery
 
 [muckctl.py](muckctl.py) implements `password-reset <username>` independently of
-the future builder. It privately prompts twice and replaces exactly the named
+the builder. It privately prompts twice and replaces exactly the named
 player's password field in a complete Foxen5 dump. It supports `#1` without
 requiring another in-game wizard, and can enable an account carrying `!`.
 
@@ -385,23 +425,23 @@ A successful v1 build must:
 An isolated integration test must exercise the actual server loader; sanity
 checking is useful additional coverage for object chains and references.
 Command/library compilation and functional tests, including `lsedit` and
-`@register`, are
-separate from the generator's loadability guarantee. The example's library
-definition metadata is not yet a claim that the command works.
+`@register`, are separate from the generator's loadability guarantee. The example's library
+definition metadata and starter behavior are also covered by the native
+integration test. This is separate from the guarantees for arbitrary seed inputs.
 
 ## Implementation milestones
 
-- [ ] Safe YAML loading and strict schema/reference validation with useful
+- [x] Safe YAML loading and strict schema/reference validation with useful
   field paths in diagnostics.
-- [ ] Deterministic numbering and MUF/macro/definition dependency/remapping
+- [x] Deterministic numbering and MUF/macro/definition dependency/remapping
   analysis.
-- [ ] Foxen5 writer and staged output publication, including MUF/macros and a
+- [x] Foxen5 writer and staged output publication, including MUF/macros and a
   remapping report, without touching an existing instance.
-- [ ] Isolated actual-server loader tests, with sanity checks for generated
+- [x] Isolated actual-server loader tests, with sanity checks for generated
   topology and reference fixtures.
-- [ ] Reproducibility tests that mask only player credential records and do not
+- [x] Reproducibility tests that mask only player credential records and do not
   commit passwords or hashes.
-- [ ] Incorporate the curated library definition properties and flags and
+- [x] Incorporate the curated library definition properties and flags and
   separately test compilation/behavior of `lsedit` and `@register`.
 - [ ] Consider later selected-object export only if extended-seed sharing needs
   more than diagnostic reports; full backup/import fidelity is not a v1 task.
