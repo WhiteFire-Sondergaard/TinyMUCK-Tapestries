@@ -9,3 +9,5 @@ resolver
 topwords
 *.swp
 mssp.txt
+base/restart.orig
+base/backup.orig

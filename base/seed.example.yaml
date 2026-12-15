@@ -1,0 +1,98 @@
+# Illustrative v1 seed; the build/export command does not exist yet.
+version: 1
+database:
+  format: foxen5
+  epoch: 0
+
+tuning:
+  player_start:
+    type: ref
+    value: {ref: start_room}
+
+objects:
+  global:
+    dbref: 0
+    source_dbref: 0
+    type: room
+    name: Global Environment
+    owner: {ref: admin}
+    location: {special: nothing}
+    contents: [{ref: start_room}]
+    properties:
+      /_reg/lib/case:
+        type: ref
+        value: {ref: lib_cases}
+
+  admin:
+    dbref: 1
+    source_dbref: 1
+    type: player
+    name: SeedWizard
+    owner: {ref: admin}
+    location: {ref: start_room}
+    home: {ref: start_room}
+    flags: [wizard]
+    mucker_level: 3
+    pennies: 0
+    password:
+      env: SEED_ADMIN_BCRYPT
+    contents: [{ref: lib_cases}, {ref: macro_compress}]
+
+  start_room:
+    dbref: 2
+    type: room
+    name: Seed Start Room
+    owner: {ref: admin}
+    location: {ref: global}
+    flags: [abode, link_ok]
+    contents: [{ref: admin}]
+    properties:
+      /_/de:
+        type: string
+        value: A minimal starting room for the seed example.
+      /seed/version:
+        type: integer
+        value: 1
+
+  lib_cases:
+    source_dbref: 15157
+    type: program
+    name: lib-cases
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/lib-cases.muf
+    properties:
+      /_defs/case:
+        type: string
+        value: begin dup
+      /_defs/when:
+        type: string
+        value: if pop
+      /_defs/end:
+        type: string
+        value: break then dup
+      /_defs/default:
+        type: string
+        value: pop 1 if
+      /_defs/endcase:
+        type: string
+        value: pop pop 1 until
+
+  macro_compress:
+    source_dbref: 1207
+    type: program
+    name: macro-compress
+    owner: {ref: admin}
+    location: {ref: admin}
+    flags: [link_ok]
+    mucker_level: 3
+    source:
+      file: muf_library/macro-compress.muf
+
+macros:
+  compress:
+    owner: {ref: admin}
+    definition: '#1207 call ( s -- s )'

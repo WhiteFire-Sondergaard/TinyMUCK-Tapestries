@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+control="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/muckctl.py"
+if [ "$#" -eq 1 ]; then
+    case "$1" in
+        -*) ;;
+        *) exec python3 "$control" backup --label "$1" ;;
+    esac
+fi
+exec python3 "$control" backup "$@"

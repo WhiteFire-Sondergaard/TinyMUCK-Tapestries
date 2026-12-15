@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+control="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/muckctl.py"
+if [ "$#" -gt 0 ]; then
+    case "$1" in
+        -*) exec python3 "$control" restart "$@" ;;
+        *) exec python3 "$control" restart --ports "$@" ;;
+    esac
+fi
+exec python3 "$control" restart
