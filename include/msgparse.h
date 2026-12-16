@@ -42,7 +42,6 @@ int truestr(char* buf);
 
 int new_mvar(const char* varname, char* buf);
 char* get_mvar(const char* varname);
-int free_top_mvar();
 
 int new_mfunc(const char* funcname, const char* buf);
 const char* get_mfunc(const char* funcname);

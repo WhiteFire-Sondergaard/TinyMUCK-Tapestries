@@ -775,3 +775,69 @@ class TestMPI(unittest.TestCase):
         have = self.mpi(f"{{commas:{{left:x,4093,x}},,how,{{muf:#{dbref},}}}}")
         want = "x" * 512 + "(MPI)"
         self.assertEqual(have, want)
+
+    def test_bug_SB004_mpi_dangling_variable(self):
+        """
+        {with} and other functions that define variables register a buffer in
+        their own stack frame, and many of their error paths returned without
+        removing it. {fold} ignores errors from its 4th argument, so evaluation
+        went on with the table pointing into a dead stack frame, and {set} wrote
+        through it. Now mesg_parse handles cleaning up the variables instead of
+        relying on every function to do it correctly.
+        """
+
+        # Variables work normally. {set} returns the value it sets.
+        self.assertEqual(self.mpi("{with:x,1,{&x}{set:x,2}{&x}}"), "122")
+
+        # In the old code:
+        #   - {fold} registers a, b
+        #   - {with} registers x
+        #   - {nosuch} fails, {with} aborts and fails to clean up x
+        #   - {fold} eventually pops two variables: it intended to pop a and b,
+        #     but actually pops x and b, leaving a pointing at {fold}'s returned
+        #     stack frame.
+        #   - {set} then writes 2000 bytes into the dead frame.
+        #
+        # This test depends on bug SB050 being present, so {fold} continues after
+        # {with} aborts.
+        have = self.mpi("{fold:a,b,{mklist:1,2},{with:x,{nosuch},y}}{set:a,{left:A,2000,A}}")
+        want = (
+            "(@Desc) {nosuch}: Unrecognized function.\r\n"
+            "(@Desc) {WITH} (arg 2)\r\n"
+            "(@Desc) {SET}: No such variable currently defined."
+        )
+        self.assertEqual(have, want)
+
+        # The same with {commas}, which registers a variable when it has more
+        # than two arguments, and fails on its 4th.
+        #
+        # As above, this test depends on bug SB050 being present, so {fold}
+        # continues after {commas} aborts.
+        #
+        # Note that the {commas} "(arg 3)" message is incorrect; it's actually
+        # argument 4. #SB054
+        have = self.mpi("{fold:a,b,{mklist:1,2},{commas:p{nl}q, and ,y,{nosuch}}}{set:a,{left:A,2000,A}}")
+        want = (
+            "(@Desc) {nosuch}: Unrecognized function.\r\n"
+            "(@Desc) {COMMAS} (arg 3)\r\n"
+            "(@Desc) {SET}: No such variable currently defined."
+        )
+        self.assertEqual(have, want)
+
+        # Another approach:
+        #   - {with} registers "how", pointing into its own stack frame.
+        #   - {nosuch} fails and {with} aborts, leaving "how" dangling.
+        #   - {null} is a parsep/preparse function; the outer mesg_parse() then
+        #     calls get_mvar("how") for its error message.
+        #
+        # In the old code, this would cause mesg_parse to read from the old
+        # stack frame. Now {with}'s "how" is gone, and it finds the correct
+        # (@Desc) "how".
+        #
+        # After SB050 is fixed, the techniques above will abort before anything
+        # can write to the dangling pointer, but {null}'s mesg_parse() will
+        # still try to read it and trigger the ASan error if the SB004 fix
+        # regresses.
+        have = self.mpi("{null:{with:how,{nosuch},z}}")
+        want = " {nosuch}: Unrecognized function.\r\n {WITH} (arg 2)\r\n(@Desc) {NULL} (arg 1)"
+        self.assertEqual(have, want)

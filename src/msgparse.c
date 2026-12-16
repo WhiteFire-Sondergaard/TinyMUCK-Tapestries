@@ -738,15 +738,6 @@ char* get_mvar(const char* varname)
     return varv[i].buf;
 }
 
-int free_top_mvar()
-{
-    if (varc < 1) {
-        return 1;
-    }
-    varc--;
-    return 0;
-}
-
 /***** MPI function handling *****/
 
 struct mpifunc {
@@ -1211,8 +1202,18 @@ char* mesg_parse(dbref player, dbref what, dbref perms, const char* inbuf, char*
                             notify_nolisten(player, ebuf, 1);
                             return NULL;
                         } else {
+                            // MPI functions may register variables which point
+                            // into their own stack frames. Record the current
+                            // count first.
+                            int mvarcnt = varc;
+
+                            // Perform the MPI function call.
                             ptr = mfun_list[s].mfn(player, what, perms, argc,
                                 argv, buf, mesgtyp);
+
+                            // Restore the variable count to avoid dangling pointers.
+                            varc = mvarcnt;
+
                             if (!ptr) {
                                 outbuf[q] = '\0';
                                 return NULL;
