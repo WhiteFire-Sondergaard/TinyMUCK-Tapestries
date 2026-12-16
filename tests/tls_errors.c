@@ -35,6 +35,7 @@ make_pair(SSL_CTX* server_ctx, SSL_CTX* client_ctx,
     nonblocking(fds[1]);
     memset(server, 0, sizeof *server);
     server->descriptor = fds[0];
+    server->ip_address = "192.0.2.10";
     server->ssl = SSL_new(server_ctx);
     *client = SSL_new(client_ctx);
     *client_fd = fds[1];
@@ -175,7 +176,8 @@ int main(int argc, char** argv)
     assert(tls_operation_error(&bad, "SSL_accept", ret, saved_errno) == SSL_ERROR_SSL);
     assert(bad.ssl_failed && ERR_peek_error() == 0);
     read_log(log, text, sizeof text);
-    assert(strstr(text, "operation=SSL_accept ret="));
+    assert(strstr(text, "ip=192.0.2.10 operation=SSL_accept ret="));
+    assert(strstr(text, "ip=192.0.2.10 operation=SSL_accept openssl-error="));
     assert(strstr(text, "no shared cipher"));
 
     /* A foreign queued error must not turn a retryable read into a failure. */
@@ -201,9 +203,10 @@ int main(int argc, char** argv)
 
     /* Model socket errors without depending on network timeout timing. */
     forced_error = SSL_ERROR_SYSCALL;
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < 5; i++) {
+        static const int routine_errnos[] = { ECONNRESET, ETIMEDOUT, EHOSTUNREACH, ENETUNREACH, EPIPE };
         server.ssl_failed = 0;
-        tls_operation_error(&server, "SSL_read", -1, i ? ETIMEDOUT : ECONNRESET);
+        tls_operation_error(&server, "SSL_read", -1, routine_errnos[i]);
         assert(server.ssl_failed);
         read_log(log, text, sizeof text);
         assert(text[0] == '\0');
@@ -218,6 +221,16 @@ int main(int argc, char** argv)
     read_log(log, text, sizeof text);
     assert(strstr(text, "operation=SSL_write ret=-1") && strstr(text, strerror(EIO)));
     forced_error = SSL_ERROR_SSL;
+    ERR_raise(ERR_LIB_SSL, SSL_R_HTTP_REQUEST);
+    tls_operation_error(&server, "SSL_accept", -1, 0);
+    assert(ERR_peek_error() == 0);
+    read_log(log, text, sizeof text);
+    assert(text[0] == '\0');
+    ERR_raise(ERR_LIB_SSL, SSL_R_WRONG_VERSION_NUMBER);
+    tls_operation_error(&server, "SSL_accept", -1, 0);
+    read_log(log, text, sizeof text);
+    assert(strstr(text, "wrong version number"));
+    /* A benign error paired with another error is still reported. */
     ERR_raise(ERR_LIB_SSL, SSL_R_NO_SHARED_CIPHER);
     ERR_raise(ERR_LIB_SSL, SSL_R_UNEXPECTED_EOF_WHILE_READING);
     tls_operation_error(&server, "SSL_read", -1, ECONNRESET);
@@ -237,9 +250,9 @@ int main(int argc, char** argv)
     saved_errno = errno;
     assert(ret <= 0);
     assert(tls_operation_error(&eof_server, "SSL_read", ret, saved_errno) == SSL_ERROR_SSL);
-    assert(eof_server.ssl_failed);
+    assert(eof_server.ssl_failed && ERR_peek_error() == 0);
     read_log(log, text, sizeof text);
-    assert(strstr(text, "unexpected eof while reading"));
+    assert(text[0] == '\0');
     closesock(&eof_server);
 
     make_tcp_pair(server_ctx, client_ctx, &reset_server, &reset_client, &reset_fd);
@@ -263,6 +276,48 @@ int main(int argc, char** argv)
     closesock(&bad);
     SSL_free(bad_client);
     close(bad_fd);
+    assert(tls_obsolete_crypto(server.ssl));
+    {
+        static const struct {
+            int version;
+            const char* cipher;
+            int obsolete;
+        } cases[] = {
+            { TLS1_2_VERSION, "AES128-GCM-SHA256", 1 },
+            { TLS1_2_VERSION, "ECDHE-RSA-AES128-SHA", 1 },
+            { TLS1_2_VERSION, "ECDHE-RSA-AES128-GCM-SHA256", 0 },
+            { TLS1_2_VERSION, "DHE-RSA-CHACHA20-POLY1305", 0 },
+            { TLS1_3_VERSION, NULL, 0 },
+        };
+        SSL_CTX* modern_ctx = SSL_CTX_new(TLS_server_method());
+
+        assert(modern_ctx);
+        assert(SSL_CTX_use_certificate_file(modern_ctx, argv[1], SSL_FILETYPE_PEM) == 1);
+        assert(SSL_CTX_use_PrivateKey_file(modern_ctx, argv[2], SSL_FILETYPE_PEM) == 1);
+        assert(SSL_CTX_set_dh_auto(modern_ctx, 1) == 1);
+        for (i = 0; i < (int)(sizeof cases / sizeof cases[0]); i++) {
+            SSL_CTX* cctx = SSL_CTX_new(TLS_client_method());
+            struct descriptor_data cs;
+            SSL* cc;
+            int cfd;
+
+            assert(cctx);
+            assert(SSL_CTX_set_min_proto_version(cctx, cases[i].version) == 1);
+            assert(SSL_CTX_set_max_proto_version(cctx, cases[i].version) == 1);
+            if (cases[i].cipher) {
+                assert(SSL_CTX_set_cipher_list(cctx, cases[i].cipher) == 1);
+            }
+            make_pair(modern_ctx, cctx, &cs, &cc, &cfd);
+            handshake(&cs, cc);
+            assert(tls_obsolete_crypto(cs.ssl) == cases[i].obsolete);
+            closesock(&cs);
+            SSL_free(cc);
+            close(cfd);
+            SSL_CTX_free(cctx);
+        }
+        SSL_CTX_free(modern_ctx);
+        read_log(log, text, sizeof text);
+    }
     closesock(&server);
     SSL_free(client);
     close(client_fd);

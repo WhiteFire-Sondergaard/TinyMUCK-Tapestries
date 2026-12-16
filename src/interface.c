@@ -190,6 +190,36 @@ struct socks {
 
 SSL_CTX* ctx;
 
+/*
+ * TLS 1.2 suites that are forward-secret and AEAD. LOCKOUT_OBSOLETE_CRYPT
+ * restricts TLS 1.2 to these; otherwise other suites raise _obsolete_crypto.
+ */
+#define MODERN_TLS12_CIPHERS                                                \
+    "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:"            \
+    "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:"            \
+    "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:"            \
+    "DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384:"                  \
+    "DHE-RSA-CHACHA20-POLY1305"
+
+/* Shared by startup and @sslreload so a reload cannot weaken the TLS policy. */
+static SSL_CTX*
+new_server_ssl_ctx(void)
+{
+    SSL_CTX* new_ctx = SSL_CTX_new(TLS_server_method());
+
+    if (new_ctx && !SSL_CTX_set_min_proto_version(new_ctx, TLS1_2_VERSION)) {
+        SSL_CTX_free(new_ctx);
+        return NULL;
+    }
+#ifdef LOCKOUT_OBSOLETE_CRYPT
+    if (new_ctx && !SSL_CTX_set_cipher_list(new_ctx, MODERN_TLS12_CIPHERS)) {
+        SSL_CTX_free(new_ctx);
+        return NULL;
+    }
+#endif
+    return new_ctx;
+}
+
 static int numsocks = 0;
 /* static int sock[MAX_LISTEN_PORTS]; */
 static int ndescriptors = 0;
@@ -225,6 +255,7 @@ static int tls_operation_error(struct descriptor_data* d, const char* operation,
 static int tls_write(struct descriptor_data* d, const char* buf, int len);
 void announce_connect(dbref);
 static void announce_disconnect(struct descriptor_data*);
+static void announce_connection_security(struct descriptor_data*);
 char* time_format_1(long);
 char* time_format_2(long);
 void init_descriptor_lookup();
@@ -457,11 +488,11 @@ int main(int argc, char** argv)
 
         if (ssl_init) {
             SSL_library_init();
-            ctx = SSL_CTX_new(SSLv23_method());
-
-            // The tapestries cert is signed with SHA1.  Current openssl
-            // will no logner load it by default.  Set lower security level.
-            SSL_CTX_set_security_level(ctx, 0);
+            ctx = new_server_ssl_ctx();
+            if (!ctx) {
+                stderr_log("Couldn't create SSL context!\n");
+                exit(2);
+            }
 
             if (!SSL_CTX_use_certificate_chain_file(ctx, SSL_KEY_FILE)) {
                 stderr_log("Couldn't load %s!\n", SSL_KEY_FILE);
@@ -1712,18 +1743,82 @@ queue_string(struct descriptor_data* d, const char* s)
     return queue_write(d, s, strlen(s));
 }
 
+static const char*
+tls_peer(struct descriptor_data* d)
+{
+    return d->ip_address ? d->ip_address : "unknown";
+}
+
+#define TLS_MAX_QUEUED_ERRORS 16
+
+static void
+tls_log_error(struct descriptor_data* d, const char* operation,
+    const char* label, unsigned long error)
+{
+    char message[256];
+
+    ERR_error_string_n(error, message, sizeof message);
+    stderr_log("TLS descriptor=%d ip=%s operation=%s %s=%s",
+        d->descriptor, tls_peer(d), operation, label, message);
+}
+
 static void
 tls_log_error_queue(struct descriptor_data* d, const char* operation,
     const char* label)
 {
     unsigned long error;
-    char message[256];
 
     while ((error = ERR_get_error()) != 0) {
-        ERR_error_string_n(error, message, sizeof message);
-        stderr_log("TLS descriptor=%d operation=%s %s=%s",
-            d->descriptor, operation, label, message);
+        tls_log_error(d, operation, label, error);
     }
+}
+
+static int
+tls_routine_syscall_errno(int saved_errno)
+{
+    switch (saved_errno) {
+    case ECONNRESET:
+    case ETIMEDOUT:
+    case EHOSTUNREACH:
+    case ENETUNREACH:
+    case EPIPE:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/*
+ * A queue is routine when it holds only known-benign TLS reasons and routine
+ * socket errors, such as the EPIPE OpenSSL records when an alert cannot be sent
+ * to a peer that already closed the connection.
+ */
+static int
+tls_routine_error_queue(const unsigned long* errors, int count,
+    int require_tls_reason)
+{
+    int i, has_tls_reason = 0;
+
+    for (i = 0; i < count; i++) {
+        int reason = ERR_GET_REASON(errors[i]);
+
+        switch (ERR_GET_LIB(errors[i])) {
+        case ERR_LIB_SYS:
+            if (!tls_routine_syscall_errno(reason)) {
+                return 0;
+            }
+            break;
+        case ERR_LIB_SSL:
+            if (reason != SSL_R_HTTP_REQUEST && reason != SSL_R_UNEXPECTED_EOF_WHILE_READING) {
+                return 0;
+            }
+            has_tls_reason = 1;
+            break;
+        default:
+            return 0;
+        }
+    }
+    return has_tls_reason || !require_tls_reason;
 }
 
 static void
@@ -1737,24 +1832,36 @@ static int
 tls_operation_error(struct descriptor_data* d, const char* operation,
     int ret, int saved_errno)
 {
+    unsigned long errors[TLS_MAX_QUEUED_ERRORS], error;
     int ssl_error = SSL_get_error(d->ssl, ret);
+    int count = 0, i, routine;
 
     if (ssl_error == SSL_ERROR_WANT_READ || ssl_error == SSL_ERROR_WANT_WRITE || ssl_error == SSL_ERROR_ZERO_RETURN) {
         return ssl_error;
     }
 
     d->ssl_failed = 1;
-    if (ssl_error == SSL_ERROR_SYSCALL && (saved_errno == ECONNRESET || saved_errno == ETIMEDOUT) && ERR_peek_error() == 0) {
+    while (count < TLS_MAX_QUEUED_ERRORS && (error = ERR_get_error()) != 0) {
+        errors[count++] = error;
+    }
+    routine = ERR_peek_error() == 0
+        && ((ssl_error == SSL_ERROR_SYSCALL && tls_routine_syscall_errno(saved_errno)
+                && tls_routine_error_queue(errors, count, 0))
+            || (ssl_error == SSL_ERROR_SSL && tls_routine_error_queue(errors, count, 1)));
+    if (routine) {
         return ssl_error;
     }
 
     if (ssl_error == SSL_ERROR_SYSCALL) {
-        stderr_log("TLS descriptor=%d operation=%s ret=%d ssl_error=%d errno=%d (%s)",
-            d->descriptor, operation, ret, ssl_error, saved_errno,
+        stderr_log("TLS descriptor=%d ip=%s operation=%s ret=%d ssl_error=%d errno=%d (%s)",
+            d->descriptor, tls_peer(d), operation, ret, ssl_error, saved_errno,
             saved_errno ? strerror(saved_errno) : "no system error reported");
     } else {
-        stderr_log("TLS descriptor=%d operation=%s ret=%d ssl_error=%d",
-            d->descriptor, operation, ret, ssl_error);
+        stderr_log("TLS descriptor=%d ip=%s operation=%s ret=%d ssl_error=%d",
+            d->descriptor, tls_peer(d), operation, ret, ssl_error);
+    }
+    for (i = 0; i < count; i++) {
+        tls_log_error(d, operation, "openssl-error", errors[i]);
     }
     tls_log_error_queue(d, operation, "openssl-error");
     return ssl_error;
@@ -2142,6 +2249,7 @@ check_connect(struct descriptor_data* d, const char* msg)
                 DBFETCH(d->player)->sp.player.block = 0;
                 spit_file(player, MOTD_FILE);
                 announce_connect(player);
+                announce_connection_security(d);
                 interact_warn(player);
                 if (sanity_violated && Wizard(player)) {
                     notify(player, "#########################################################################");
@@ -2179,6 +2287,7 @@ check_connect(struct descriptor_data* d, const char* msg)
                     DBFETCH(d->player)->sp.player.block = 0;
                     spit_file(player, MOTD_FILE);
                     announce_connect(player);
+                    announce_connection_security(d);
                     con_players_curr++;
                 }
             }
@@ -2431,18 +2540,13 @@ void do_sslreload(dbref player)
         return;
     }
 
-    // 1. Create a clean, temporary context using your existing method
-    SSL_METHOD* method = (SSL_METHOD*)SSLv23_server_method();
-    SSL_CTX* new_ctx = SSL_CTX_new(method);
+    // 1. Create a clean, temporary context with the same policy as startup
+    SSL_CTX* new_ctx = new_server_ssl_ctx();
 
     if (!new_ctx) {
         notify(player, "Failed to create temporary SSL context.");
         return;
     }
-
-    // The tapestries cert is signed with SHA1.  Current openssl
-    // will no logner load it by default.  Set lower security level.
-    SSL_CTX_set_security_level(new_ctx, 0);
 
     // 2. Read the new files into the temporary context
     if (SSL_CTX_use_certificate_chain_file(new_ctx, SSL_KEY_FILE) <= 0 || SSL_CTX_use_PrivateKey_file(new_ctx, SSL_KEY_FILE, SSL_FILETYPE_PEM) <= 0) {
@@ -2731,6 +2835,59 @@ void announce_connect(dbref player)
 
     ts_useobject(player);
     return;
+}
+
+static int
+tls_obsolete_crypto(SSL* ssl)
+{
+    static const char modern[] = MODERN_TLS12_CIPHERS;
+    const char* cipher = SSL_get_cipher_name(ssl);
+    const char* found;
+    size_t len;
+
+    if (SSL_version(ssl) >= TLS1_3_VERSION) {
+        return 0;
+    }
+    if (!cipher || !*cipher) {
+        return 1;
+    }
+    len = strlen(cipher);
+    for (found = strstr(modern, cipher); found; found = strstr(found + 1, cipher)) {
+        if ((found == modern || found[-1] == ':') && (found[len] == ':' || found[len] == '\0')) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/*
+ * Queue _insecure_protocol programs for a player who logged in over plain
+ * telnet, or _obsolete_crypto programs for a TLS login that negotiated a
+ * suite outside MODERN_TLS12_CIPHERS. The argument is the descriptor number,
+ * so a program can target that connection even if the player has others open.
+ */
+static void
+announce_connection_security(struct descriptor_data* d)
+{
+    const char* propname;
+    char buf[32];
+
+    if (!d->connected) {
+        return;
+    }
+    if (!d->ssl) {
+        propname = "_insecure_protocol";
+    } else if (tls_obsolete_crypto(d->ssl)) {
+        log_status("OBSOLETE CRYPTO: descriptor %d player %s(%d) from %s using %s %s\n",
+            d->descriptor, NAME(d->player), d->player, d->ip_address,
+            SSL_get_version(d->ssl), SSL_get_cipher_name(d->ssl));
+        propname = "_obsolete_crypto";
+    } else {
+        return;
+    }
+    sprintf(buf, "%d", d->descriptor);
+    envpropqueue(d->player, getloc(d->player), NOTHING, d->player, NOTHING,
+        propname, buf, 1, 1);
 }
 
 static void
@@ -3104,6 +3261,7 @@ int pset_user(int c, dbref who)
             update_desc_count_table();
             remember_player_descr(who, d->descriptor);
             announce_connect(who);
+            announce_connection_security(d);
         }
         return 1;
     }
