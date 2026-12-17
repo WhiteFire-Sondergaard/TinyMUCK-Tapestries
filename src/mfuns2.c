@@ -590,7 +590,6 @@ mfn_with(MFUNARGS)
             return NULL;
         }
     }
-    free_top_mvar();
     return ptr;
 }
 
@@ -662,8 +661,6 @@ mfn_fold(MFUNARGS)
             ABORT_MPI("FOLD", "Iteration limit exceeded");
         }
     }
-    free_top_mvar();
-    free_top_mvar();
     return buf;
 }
 
@@ -707,7 +704,6 @@ mfn_for(MFUNARGS)
             ABORT_MPI("FOR", "Iteration limit exceeded");
         }
     }
-    free_top_mvar();
     return buf;
 }
 
@@ -761,7 +757,6 @@ mfn_foreach(MFUNARGS)
             ABORT_MPI("FOREACH", "Iteration limit exceeded");
         }
     }
-    free_top_mvar();
     return buf;
 }
 
@@ -850,7 +845,6 @@ mfn_filter(MFUNARGS)
             ABORT_MPI("FILTER", "Iteration limit exceeded");
         }
     }
-    free_top_mvar();
     return buf;
 }
 
@@ -1127,10 +1121,6 @@ mfn_lsort(MFUNARGS)
         }
         strcat(buf, litem[i]);
     }
-    if (argc > 1) {
-        free_top_mvar();
-        free_top_mvar();
-    }
     return buf;
 }
 
@@ -1253,7 +1243,6 @@ mfn_parse(MFUNARGS)
             ABORT_MPI("PARSE", "Iteration limit exceeded");
         }
     }
-    free_top_mvar();
     return buf;
 }
 
@@ -1785,9 +1774,6 @@ mfn_commas(MFUNARGS)
         if (!buf_append(buf, sep, BUFFER_LEN)) {
             ABORT_MPI("COMMAS", "Max string length exceeded.");
         }
-    }
-    if (argc > 2) {
-        free_top_mvar();
     }
     return buf;
 }
