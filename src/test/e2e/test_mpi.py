@@ -780,51 +780,14 @@ class TestMPI(unittest.TestCase):
         """
         {with} and other functions that define variables register a buffer in
         their own stack frame, and many of their error paths returned without
-        removing it. {fold} ignores errors from its 4th argument, so evaluation
-        went on with the table pointing into a dead stack frame, and {set} wrote
-        through it. Now mesg_parse handles cleaning up the variables instead of
+        removing it. Now mesg_parse handles cleaning up the variables instead of
         relying on every function to do it correctly.
         """
 
         # Variables work normally. {set} returns the value it sets.
         self.assertEqual(self.mpi("{with:x,1,{&x}{set:x,2}{&x}}"), "122")
 
-        # In the old code:
-        #   - {fold} registers a, b
-        #   - {with} registers x
-        #   - {nosuch} fails, {with} aborts and fails to clean up x
-        #   - {fold} eventually pops two variables: it intended to pop a and b,
-        #     but actually pops x and b, leaving a pointing at {fold}'s returned
-        #     stack frame.
-        #   - {set} then writes 2000 bytes into the dead frame.
-        #
-        # This test depends on bug SB050 being present, so {fold} continues after
-        # {with} aborts.
-        have = self.mpi("{fold:a,b,{mklist:1,2},{with:x,{nosuch},y}}{set:a,{left:A,2000,A}}")
-        want = (
-            "(@Desc) {nosuch}: Unrecognized function.\r\n"
-            "(@Desc) {WITH} (arg 2)\r\n"
-            "(@Desc) {SET}: No such variable currently defined."
-        )
-        self.assertEqual(have, want)
-
-        # The same with {commas}, which registers a variable when it has more
-        # than two arguments, and fails on its 4th.
-        #
-        # As above, this test depends on bug SB050 being present, so {fold}
-        # continues after {commas} aborts.
-        #
-        # Note that the {commas} "(arg 3)" message is incorrect; it's actually
-        # argument 4. #SB054
-        have = self.mpi("{fold:a,b,{mklist:1,2},{commas:p{nl}q, and ,y,{nosuch}}}{set:a,{left:A,2000,A}}")
-        want = (
-            "(@Desc) {nosuch}: Unrecognized function.\r\n"
-            "(@Desc) {COMMAS} (arg 3)\r\n"
-            "(@Desc) {SET}: No such variable currently defined."
-        )
-        self.assertEqual(have, want)
-
-        # Another approach:
+        # {with} left "how" dangling on abort:
         #   - {with} registers "how", pointing into its own stack frame.
         #   - {nosuch} fails and {with} aborts, leaving "how" dangling.
         #   - {null} is a parsep/preparse function; the outer mesg_parse() then
@@ -834,10 +797,262 @@ class TestMPI(unittest.TestCase):
         # stack frame. Now {with}'s "how" is gone, and it finds the correct
         # (@Desc) "how".
         #
-        # After SB050 is fixed, the techniques above will abort before anything
-        # can write to the dangling pointer, but {null}'s mesg_parse() will
-        # still try to read it and trigger the ASan error if the SB004 fix
-        # regresses.
+        # {null}'s mesg_parse() will try to read "how" and trigger the ASan
+        # error if the SB004 fix regresses.
         have = self.mpi("{null:{with:how,{nosuch},z}}")
         want = " {nosuch}: Unrecognized function.\r\n {WITH} (arg 2)\r\n(@Desc) {NULL} (arg 1)"
+        self.assertEqual(have, want)
+
+    def test_fold(self):
+        """Test MPI {fold} / mfn_fold()"""
+
+        #
+        # {fold:accvar,itemvar,list,expr[,sep]}
+        #
+        # The "Too many variables" limit is not covered: reaching it trips
+        # #SB006.
+        #
+
+        with self.subTest("expr combines the result so far with each item"):
+            have = self.mpi("{fold:a,b,{mklist:1,2,3},{&a}+{&b}}")
+            want = "1+2+3"
+            self.assertEqual(have, want)
+
+        with self.subTest("accvar is the result so far, itemvar the item"):
+            have = self.mpi("{fold:a,b,{mklist:x,y,z},{&b}{&a}}")
+            want = "zyx"
+            self.assertEqual(have, want)
+
+        with self.subTest("Summing a list"):
+            have = self.mpi("{fold:a,b,{mklist:1,2,3,4},{add:{&a},{&b}}}")
+            want = "10"
+            self.assertEqual(have, want)
+
+        with self.subTest("The result of the last pass is returned"):
+            have = self.mpi("{fold:a,b,{mklist:1,2,3},{&b}}")
+            want = "3"
+            self.assertEqual(have, want)
+
+        with self.subTest("Variable names are evaluated"):
+            have = self.mpi("{fold:{lit:a},{lit:b},{mklist:1,2},{&a}+{&b}}")
+            want = "1+2"
+            self.assertEqual(have, want)
+
+        #
+        # Short lists
+        #
+
+        with self.subTest("One item is returned without evaluating expr"):
+            have = self.mpi("{fold:a,b,only,{nosuch}}")
+            want = "only"
+            self.assertEqual(have, want)
+
+        with self.subTest("An empty list gives empty output"):
+            have = self.mpi("[{fold:a,b,,X}]")
+            want = "[]"
+            self.assertEqual(have, want)
+
+        #
+        # Separators
+        #
+
+        with self.subTest("A one-character separator"):
+            have = self.mpi("{fold:a,b,1;2;3,{&a}+{&b},;}")
+            want = "1+2+3"
+            self.assertEqual(have, want)
+
+        with self.subTest("A multi-character separator"):
+            have = self.mpi("{fold:a,b,1::2::3,{&a}+{&b},::}")
+            want = "1+2+3"
+            self.assertEqual(have, want)
+
+        with self.subTest("The separator is evaluated"):
+            have = self.mpi("{fold:a,b,1;2;3,{&a}+{&b},{lit:;}}")
+            want = "1+2+3"
+            self.assertEqual(have, want)
+
+        with self.subTest("The separator is not stripped"):
+            have = self.mpi("{fold:a,b,{mklist:1,2},X, }")
+            want = "1\r\n2"
+            self.assertEqual(have, want)
+
+        with self.subTest("An empty separator is an error"):
+            have = self.mpi("{fold:a,b,1;2,X,}")
+            want = "(@Desc) {FOLD}: Can't use Null seperator string"
+            self.assertEqual(have, want)
+
+        #
+        # Items
+        #
+
+        with self.subTest("A leading separator gives an empty first item"):
+            have = self.mpi("{fold:a,b,{nl}1{nl}2,[{&a}+{&b}]}")
+            want = "[[+1]+2]"
+            self.assertEqual(have, want)
+
+        with self.subTest("A trailing separator does not add an item"):
+            have = self.mpi("{fold:a,b,1{nl}2{nl},[{&a}+{&b}]}")
+            want = "[1+2]"
+            self.assertEqual(have, want)
+
+        with self.subTest("Two separators in a row give an empty item"):
+            have = self.mpi("{fold:a,b,1{nl}{nl}2,[{&a}+{&b}]}")
+            want = "[[1+]+2]"
+            self.assertEqual(have, want)
+
+        with self.subTest("The list is not stripped"):
+            have = self.mpi("{fold:a,b, 1{nl}2 ,[{&a}+{&b}]}")
+            want = "[ 1+2 ]"
+            self.assertEqual(have, want)
+
+        with self.subTest("An escaped comma stays in the item"):
+            have = self.mpi("{fold:a,b,1\\,5{nl}2,{&a}+{&b}}")
+            want = "1,5+2"
+            self.assertEqual(have, want)
+
+        #
+        # Variables
+        #
+
+        with self.subTest("The variables are gone afterwards"):
+            have = self.mpi("{fold:a,b,{mklist:1,2},{&a}}{&a}")
+            want = "(@Desc) {&a}: Unrecognized variable."
+            self.assertEqual(have, want)
+
+        with self.subTest("accvar hides an outer variable, which comes back"):
+            have = self.mpi("{with:a,X,{fold:a,b,{mklist:1,2},{&a}{&b}}{&a}}")
+            want = "12X"
+            self.assertEqual(have, want)
+
+        with self.subTest("The same name twice finds itemvar"):
+            have = self.mpi("{fold:a,a,{mklist:1,2,3},{&a}}")
+            want = "3"
+            self.assertEqual(have, want)
+
+        with self.subTest("An empty accvar name is accepted"):
+            have = self.mpi("{fold:,b,{mklist:1,2},[{&b}]}")
+            want = "[2]"
+            self.assertEqual(have, want)
+
+        with self.subTest("Setting accvar in expr does not carry to the next pass"):
+            # Each pass resets accvar to the result so far, so the {set} is
+            # lost. If it carried over, the result would be "Z3".
+            have = self.mpi("{fold:a,b,{mklist:1,2,3},{&a}{&b}{null:{set:a,Z}}}")
+            want = "123"
+            self.assertEqual(have, want)
+
+        with self.subTest("A 16-character variable name, the longest allowed"):
+            # {&name} can't reach a name this long, so use {v:name}.
+            have = self.mpi("{fold:abcdefghijklmnop,b,{mklist:1,2},{v:abcdefghijklmnop}}")
+            want = "1"
+            self.assertEqual(have, want)
+
+        with self.subTest("A 17-character accvar name is an error"):
+            have = self.mpi("{fold:abcdefghijklmnopq,b,{mklist:1,2},X}")
+            want = "(@Desc) {FOLD}: Variable name too long."
+            self.assertEqual(have, want)
+
+        with self.subTest("A 17-character itemvar name is an error"):
+            have = self.mpi("{fold:a,abcdefghijklmnopq,{mklist:1,2},X}")
+            want = "(@Desc) {FOLD}: Variable name too long."
+            self.assertEqual(have, want)
+
+        #
+        # Errors in the arguments
+        #
+
+        for name, expr, arg in (
+            ("accvar", "{fold:{nosuch},b,1{nl}2,X}", 1),
+            ("itemvar", "{fold:a,{nosuch},1{nl}2,X}", 2),
+            ("list", "{fold:a,b,{nosuch},X}", 3),
+            ("expr", "{fold:a,b,1{nl}2,{nosuch}}", 4),
+            ("separator", "{fold:a,b,1;2,X,{nosuch}}", 5),
+        ):
+            with self.subTest(f"An error in the {name} aborts {{fold}}"):
+                have = self.mpi(expr)
+                want = (
+                    "(@Desc) {nosuch}: Unrecognized function.\r\n"
+                    f"(@Desc) {{FOLD}} (arg {arg})"
+                )
+                self.assertEqual(have, want)
+
+        with self.subTest("An error in expr on a later pass aborts {fold}"):
+            # The first two passes succeed; the third fails.
+            have = self.mpi("{fold:a,b,1{nl}2{nl}3{nl}4,{if:{eq:{&b},4},{nosuch},{&a}+{&b}}}")
+            want = (
+                "(@Desc) {nosuch}: Unrecognized function.\r\n"
+                "(@Desc) {IF} (arg 2)\r\n"
+                "(@Desc) {FOLD} (arg 4)"
+            )
+            self.assertEqual(have, want)
+
+        with self.subTest("An error in expr stops the rest of the message"):
+            have = self.mpi("before{fold:a,b,1{nl}2,{nosuch}}after")
+            want = (
+                "(@Desc) {nosuch}: Unrecognized function.\r\n"
+                "(@Desc) {FOLD} (arg 4)"
+            )
+            self.assertEqual(have, want)
+
+        #
+        # Limits
+        #
+
+        with self.subTest("512 items, the most it takes"):
+            # {subst} turns 511 "x" into "1\r", then a last "1" is appended.
+            have = self.mpi("{fold:a,b,{subst:{left:x,511,x},x,1{nl}}1,{add:{&a},{&b}}}")
+            want = "512"
+            self.assertEqual(have, want)
+
+        with self.subTest("513 items is an error"):
+            have = self.mpi("{fold:a,b,{subst:{left:x,512,x},x,1{nl}}1,{add:{&a},{&b}}}")
+            want = "(@Desc) {FOLD}: Iteration limit exceeded"
+            self.assertEqual(have, want)
+
+        with self.subTest("A result that outgrows the buffer is cut off"):
+            # Doubling 2048 characters would give 4096; the buffer holds 4095.
+            have = self.mpi("{strlen:{fold:a,b,{mklist:{left:x,2048,x},1},{&a}{&a}}}")
+            want = "4095"
+            self.assertEqual(have, want)
+
+        with self.subTest("Too few arguments"):
+            have = self.mpi("{fold:a,b,{mklist:1,2}}")
+            want = "(@Desc) {FOLD}: Too few arguments"
+            self.assertEqual(have, want)
+
+        with self.subTest("Too many arguments"):
+            have = self.mpi("{fold:a,b,{mklist:1,2},X,{nl},extra}")
+            want = "(@Desc) {FOLD}: Too many arguments"
+            self.assertEqual(have, want)
+
+    def test_bug_SB050_mpi_fold_ignores_body_error(self):
+        """
+        {fold} checked the wrong variable after evaluating its expression
+        (arg 4), so an error there was ignored: the loop carried on and the
+        message succeeded with a wrong value. Now {fold} aborts, as {foreach}
+        and {for} do when their bodies fail.
+        """
+
+        # A working {fold} is unchanged.
+        have = self.mpi("before{fold:a,b,{mklist:1,2,3},{v:a}+{v:b}}after")
+        self.assertEqual(have, "before1+2+3after")
+
+        # {foreach} aborts when its body fails; {fold} should do the same.
+        have = self.mpi("before{foreach:x,{mklist:1,2},{nosuch}}after")
+        want = "(@Desc) {nosuch}: Unrecognized function.\r\n(@Desc) {FOREACH} (arg 3)"
+        self.assertEqual(have, want)
+
+        # The old code returned "before1after".
+        have = self.mpi("before{fold:a,b,{mklist:1,2},{nosuch}}after")
+        want = "(@Desc) {nosuch}: Unrecognized function.\r\n(@Desc) {FOLD} (arg 4)"
+        self.assertEqual(have, want)
+
+        # A failure partway through the list, inside {if}. The old code left
+        # the accumulator empty and returned "before+3after".
+        have = self.mpi("before{fold:a,b,{mklist:1,2,3},{if:{eq:{v:b},2},{nosuch},{v:a}+{v:b}}}after")
+        want = (
+            "(@Desc) {nosuch}: Unrecognized function.\r\n"
+            "(@Desc) {IF} (arg 2)\r\n"
+            "(@Desc) {FOLD} (arg 4)"
+        )
         self.assertEqual(have, want)
