@@ -593,20 +593,37 @@ mfn_with(MFUNARGS)
     return ptr;
 }
 
+/*
+ * {fold:accvar,itemvar,list,expr[,sep]}
+ *
+ * Reduces a list to a single value. The first item seeds the result; then,
+ * for each remaining item, accvar holds the result so far and itemvar holds
+ * the item, and expr is evaluated to give the new result. For example,
+ * {fold:a,b,{mklist:1,2,3},{&a}+{&b}} gives "1+2+3".
+ *
+ * An empty list returns "".
+ * A one-item list returns that item without evaluating expr.
+ *
+ * Items are separated by sep, or by "\r" (a list) if sep is not given.
+ *
+ * accvar and itemvar point into accumulator and item on this stack frame;
+ * mesg_parse() removes them from the variable table when this function returns.
+ */
 const char*
 mfn_fold(MFUNARGS)
 {
     int iter_limit = MAX_MFUN_LIST_LEN;
-    char tmp[BUFFER_LEN];
-    char tmp2[BUFFER_LEN];
-    char *ptr, *ptr2;
+    char accumulator[BUFFER_LEN];
+    char item[BUFFER_LEN];
+    char *ptr, *ptr2; // start of the current item, start of the next
     char* sepin = argv[4];
     int seplen, v;
 
+    // Register accumulator variable (accvar) with name from arg 1
     ptr = MesgParse(argv[0], argv[0]);
     CHECKRETURN(ptr, "FOLD", "arg 1");
-    *tmp = 0; // Uninitialized tmp FTL
-    v = new_mvar(ptr, tmp);
+    *accumulator = 0; // Uninitialized tmp FTL
+    v = new_mvar(ptr, accumulator);
     if (v == 1) {
         ABORT_MPI("FOLD", "Variable name too long.");
     }
@@ -614,10 +631,11 @@ mfn_fold(MFUNARGS)
         ABORT_MPI("FOLD", "Too many variables already defined.");
     }
 
+    // Register item variable (itemvar) with name from arg 2
     ptr = MesgParse(argv[1], argv[1]);
     CHECKRETURN(ptr, "FOLD", "arg 2");
-    *tmp2 = 0; // Uninitialized tmp FTL
-    v = new_mvar(ptr, tmp2);
+    *item = 0; // Uninitialized tmp FTL
+    v = new_mvar(ptr, item);
     if (v == 1) {
         ABORT_MPI("FOLD", "Variable name too long.");
     }
@@ -625,6 +643,7 @@ mfn_fold(MFUNARGS)
         ABORT_MPI("FOLD", "Too many variables already defined.");
     }
 
+    // Get the input separator if provided; otherwise use the default "\r"
     if (argc > 4) {
         ptr = MesgParse(sepin, sepin);
         CHECKRETURN(ptr, "FOLD", "arg 5");
@@ -637,6 +656,10 @@ mfn_fold(MFUNARGS)
     seplen = strlen(sepin);
     ptr = MesgParse(argv[2], argv[2]);
     CHECKRETURN(ptr, "FOLD", "arg 3");
+
+    // Get the first item for the accumulator from the input list, and store it
+    // in the result buffer (buf). It will be copied into the accumulator during
+    // the first iteration.
     for (ptr2 = ptr; *ptr2 && strncmp(ptr2, sepin, seplen); ptr2++)
         ;
     if (*ptr2) {
@@ -645,6 +668,9 @@ mfn_fold(MFUNARGS)
     }
     strcpy(buf, ptr);
     ptr = ptr2;
+
+    // Each remaining item: copy to itemvar, then evaluate expr into buf as the
+    // new result.
     while (*ptr) {
         for (ptr2 = ptr; *ptr2 && strncmp(ptr2, sepin, seplen); ptr2++)
             ;
@@ -652,9 +678,10 @@ mfn_fold(MFUNARGS)
             *ptr2 = '\0';
             ptr2 += seplen;
         }
-        strcpy(tmp2, ptr);
-        strcpy(tmp, buf);
-        MesgParse(argv[3], buf);
+        strcpy(item, ptr); // copy current item to itemvar
+        strcpy(accumulator, buf); // copy previous result into accvar
+        MesgParse(argv[3], buf); // evaluate expr, store result to buf
+        // FIXME #SB050: this checks the current item, not the evaluation result
         CHECKRETURN(ptr, "FOLD", "arg 4");
         ptr = ptr2;
         if (!(--iter_limit)) {
