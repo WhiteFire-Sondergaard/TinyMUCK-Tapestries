@@ -780,51 +780,14 @@ class TestMPI(unittest.TestCase):
         """
         {with} and other functions that define variables register a buffer in
         their own stack frame, and many of their error paths returned without
-        removing it. {fold} ignores errors from its 4th argument, so evaluation
-        went on with the table pointing into a dead stack frame, and {set} wrote
-        through it. Now mesg_parse handles cleaning up the variables instead of
+        removing it. Now mesg_parse handles cleaning up the variables instead of
         relying on every function to do it correctly.
         """
 
         # Variables work normally. {set} returns the value it sets.
         self.assertEqual(self.mpi("{with:x,1,{&x}{set:x,2}{&x}}"), "122")
 
-        # In the old code:
-        #   - {fold} registers a, b
-        #   - {with} registers x
-        #   - {nosuch} fails, {with} aborts and fails to clean up x
-        #   - {fold} eventually pops two variables: it intended to pop a and b,
-        #     but actually pops x and b, leaving a pointing at {fold}'s returned
-        #     stack frame.
-        #   - {set} then writes 2000 bytes into the dead frame.
-        #
-        # This test depends on bug SB050 being present, so {fold} continues after
-        # {with} aborts.
-        have = self.mpi("{fold:a,b,{mklist:1,2},{with:x,{nosuch},y}}{set:a,{left:A,2000,A}}")
-        want = (
-            "(@Desc) {nosuch}: Unrecognized function.\r\n"
-            "(@Desc) {WITH} (arg 2)\r\n"
-            "(@Desc) {SET}: No such variable currently defined."
-        )
-        self.assertEqual(have, want)
-
-        # The same with {commas}, which registers a variable when it has more
-        # than two arguments, and fails on its 4th.
-        #
-        # As above, this test depends on bug SB050 being present, so {fold}
-        # continues after {commas} aborts.
-        #
-        # Note that the {commas} "(arg 3)" message is incorrect; it's actually
-        # argument 4. #SB054
-        have = self.mpi("{fold:a,b,{mklist:1,2},{commas:p{nl}q, and ,y,{nosuch}}}{set:a,{left:A,2000,A}}")
-        want = (
-            "(@Desc) {nosuch}: Unrecognized function.\r\n"
-            "(@Desc) {COMMAS} (arg 3)\r\n"
-            "(@Desc) {SET}: No such variable currently defined."
-        )
-        self.assertEqual(have, want)
-
-        # Another approach:
+        # {with} left "how" dangling on abort:
         #   - {with} registers "how", pointing into its own stack frame.
         #   - {nosuch} fails and {with} aborts, leaving "how" dangling.
         #   - {null} is a parsep/preparse function; the outer mesg_parse() then
@@ -834,10 +797,8 @@ class TestMPI(unittest.TestCase):
         # stack frame. Now {with}'s "how" is gone, and it finds the correct
         # (@Desc) "how".
         #
-        # After SB050 is fixed, the techniques above will abort before anything
-        # can write to the dangling pointer, but {null}'s mesg_parse() will
-        # still try to read it and trigger the ASan error if the SB004 fix
-        # regresses.
+        # {null}'s mesg_parse() will try to read "how" and trigger the ASan
+        # error if the SB004 fix regresses.
         have = self.mpi("{null:{with:how,{nosuch},z}}")
         want = " {nosuch}: Unrecognized function.\r\n {WITH} (arg 2)\r\n(@Desc) {NULL} (arg 1)"
         self.assertEqual(have, want)
@@ -848,9 +809,8 @@ class TestMPI(unittest.TestCase):
         #
         # {fold:accvar,itemvar,list,expr[,sep]}
         #
-        # Errors inside expr are not covered here: {fold} ignores them (#SB050).
-        # The "Too many variables" limit is not covered either: reaching it
-        # trips #SB006.
+        # The "Too many variables" limit is not covered: reaching it trips
+        # #SB006.
         #
 
         with self.subTest("expr combines the result so far with each item"):
@@ -998,13 +958,14 @@ class TestMPI(unittest.TestCase):
             self.assertEqual(have, want)
 
         #
-        # Errors in the arguments (other than expr)
+        # Errors in the arguments
         #
 
         for name, expr, arg in (
             ("accvar", "{fold:{nosuch},b,1{nl}2,X}", 1),
             ("itemvar", "{fold:a,{nosuch},1{nl}2,X}", 2),
             ("list", "{fold:a,b,{nosuch},X}", 3),
+            ("expr", "{fold:a,b,1{nl}2,{nosuch}}", 4),
             ("separator", "{fold:a,b,1;2,X,{nosuch}}", 5),
         ):
             with self.subTest(f"An error in the {name} aborts {{fold}}"):
@@ -1014,6 +975,24 @@ class TestMPI(unittest.TestCase):
                     f"(@Desc) {{FOLD}} (arg {arg})"
                 )
                 self.assertEqual(have, want)
+
+        with self.subTest("An error in expr on a later pass aborts {fold}"):
+            # The first two passes succeed; the third fails.
+            have = self.mpi("{fold:a,b,1{nl}2{nl}3{nl}4,{if:{eq:{&b},4},{nosuch},{&a}+{&b}}}")
+            want = (
+                "(@Desc) {nosuch}: Unrecognized function.\r\n"
+                "(@Desc) {IF} (arg 2)\r\n"
+                "(@Desc) {FOLD} (arg 4)"
+            )
+            self.assertEqual(have, want)
+
+        with self.subTest("An error in expr stops the rest of the message"):
+            have = self.mpi("before{fold:a,b,1{nl}2,{nosuch}}after")
+            want = (
+                "(@Desc) {nosuch}: Unrecognized function.\r\n"
+                "(@Desc) {FOLD} (arg 4)"
+            )
+            self.assertEqual(have, want)
 
         #
         # Limits
@@ -1045,3 +1024,35 @@ class TestMPI(unittest.TestCase):
             have = self.mpi("{fold:a,b,{mklist:1,2},X,{nl},extra}")
             want = "(@Desc) {FOLD}: Too many arguments"
             self.assertEqual(have, want)
+
+    def test_bug_SB050_mpi_fold_ignores_body_error(self):
+        """
+        {fold} checked the wrong variable after evaluating its expression
+        (arg 4), so an error there was ignored: the loop carried on and the
+        message succeeded with a wrong value. Now {fold} aborts, as {foreach}
+        and {for} do when their bodies fail.
+        """
+
+        # A working {fold} is unchanged.
+        have = self.mpi("before{fold:a,b,{mklist:1,2,3},{v:a}+{v:b}}after")
+        self.assertEqual(have, "before1+2+3after")
+
+        # {foreach} aborts when its body fails; {fold} should do the same.
+        have = self.mpi("before{foreach:x,{mklist:1,2},{nosuch}}after")
+        want = "(@Desc) {nosuch}: Unrecognized function.\r\n(@Desc) {FOREACH} (arg 3)"
+        self.assertEqual(have, want)
+
+        # The old code returned "before1after".
+        have = self.mpi("before{fold:a,b,{mklist:1,2},{nosuch}}after")
+        want = "(@Desc) {nosuch}: Unrecognized function.\r\n(@Desc) {FOLD} (arg 4)"
+        self.assertEqual(have, want)
+
+        # A failure partway through the list, inside {if}. The old code left
+        # the accumulator empty and returned "before+3after".
+        have = self.mpi("before{fold:a,b,{mklist:1,2,3},{if:{eq:{v:b},2},{nosuch},{v:a}+{v:b}}}after")
+        want = (
+            "(@Desc) {nosuch}: Unrecognized function.\r\n"
+            "(@Desc) {IF} (arg 2)\r\n"
+            "(@Desc) {FOLD} (arg 4)"
+        )
+        self.assertEqual(have, want)

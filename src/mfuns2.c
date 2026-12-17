@@ -680,8 +680,7 @@ mfn_fold(MFUNARGS)
         }
         strcpy(item, ptr); // copy current item to itemvar
         strcpy(accumulator, buf); // copy previous result into accvar
-        MesgParse(argv[3], buf); // evaluate expr, store result to buf
-        // FIXME #SB050: this checks the current item, not the evaluation result
+        ptr = MesgParse(argv[3], buf); // evaluate expr, store result to buf
         CHECKRETURN(ptr, "FOLD", "arg 4");
         ptr = ptr2;
         if (!(--iter_limit)) {
