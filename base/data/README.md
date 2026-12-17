@@ -14,14 +14,15 @@ committed.
 | `man.txt` | MUF manual topic index and fallback text for `man`. A matching file in `man/` takes precedence. |
 | `man/testfile` | Example standalone `man` topic, showing how to add a subtopic page. |
 | `motd.txt` | Message of the day shown to players. Wizards can update or clear it in-game, so it is writable runtime content. |
+| `mpihelp.txt` | MPI language help topics displayed by the `mpi` command. |
 | `mssp.txt` | Static MSSP (MUD Server Status Protocol) metadata. The server combines it with dynamic values such as uptime and object counts when replying to MSSP requests. |
 | `news.txt` | `news` command topic index and fallback news text. A matching file in the optional `news/` subtopic directory takes precedence. |
 | `welcome.txt` | Text shown on connection. If it is missing, the server uses its built-in welcome message instead. |
 
 The indexed files (`help.txt`, `man.txt`, and `news.txt`) use `~`-delimited
 topics. The optional `help/`, `man/`, `news/`, and `mpihelp/` directories hold
-standalone subtopic files; only `man/` is bundled here. `mpihelp.txt` and
-`mpihelp/` are supported by the server, but are not included in this template.
+standalone subtopic files; only `man/` is bundled here. `mpihelp.txt` is the
+fallback topic file for `mpi`; `mpihelp/` can hold standalone topic files.
 
 ## `info/`
 
@@ -49,10 +50,11 @@ filenames and subjects are:
 
 ## Files created or used in an instance
 
-The [seed generator](../seed_db.py) copies only the seven bundled top-level text
-files listed above. It does not copy `README.md`, `info/`, or `man/`; deploy
-those documents separately if the new instance should include them. It also
-creates:
+The [seed generator](../seed_db.py) copies `edit-help.txt`, `help.txt`,
+`man.txt`, `motd.txt`, `mssp.txt`, `news.txt`, and `welcome.txt` into a fresh
+instance. It does not currently copy `mpihelp.txt`, `README.md`, `info/`, or
+`man/`; deploy those files and documents separately if the new instance should
+include them. It also creates:
 
 | Path | Purpose |
 | --- | --- |
